@@ -1,30 +1,30 @@
-# The full stack's one edge (pacod-caddy): every UI and API a host name under DEMO_DOMAIN. The site
+# The full stack's one edge (pacod-caddy): every UI and API a host name under STACK_DOMAIN. The site
 # blocks are the products' own: each repository ships them in platform/caddy/<product>.caddy,
 # mounted into /etc/caddy/sites/ (compose's platform.yml), and reads its address from a *_SITE
 # variable that scripts/render-env.sh sets, e.g. AP_SITE=https://app.demo.pacod.io or
 # AP_SITE=http://app.localhost:8800. Only the platform's own sites are written here.
 {
-	# With a certificate in certs/ (demo.env's DEMO_TLS_CERT), disable_certs: HTTPS with that one
-	# certificate, which the home page's block loads (DEMO_TLS) and which then serves every site
-	# whose name it covers (DEMO_DOMAIN, *.DEMO_DOMAIN and the websites' *.DEMO_SITE_DOMAIN, whose
+	# With a certificate in certs/ (stack.env's STACK_TLS_CERT), disable_certs: HTTPS with that one
+	# certificate, which the home page's block loads (STACK_TLS) and which then serves every site
+	# whose name it covers (STACK_DOMAIN, *.STACK_DOMAIN and the websites' *.STACK_SITE_DOMAIN, whose
 	# catch-all has no tls directive either); nothing is asked of a CA, and plain HTTP answers with
-	# a redirect. Without one, off: plain HTTP only, a local demo. A second certificate cannot go on
+	# a redirect. Without one, off: plain HTTP only, a local stack. A second certificate cannot go on
 	# the catch-all: its tls directive would pin that one for every host without a tls of its own.
-	auto_https {$DEMO_AUTO_HTTPS}
-	http_port {$DEMO_HTTP_PORT}
-	https_port {$DEMO_HTTPS_PORT}
+	auto_https {$STACK_AUTO_HTTPS}
+	http_port {$STACK_HTTP_PORT}
+	https_port {$STACK_HTTPS_PORT}
 	admin 0.0.0.0:2019
 	servers {
 		# Per-host request metrics for Prometheus (job "caddy", scraped on :9180 below).
 		metrics
 	}
-	# Caddy's own messages (a failed proxy request includes the request), in the demo's log
-	# format (demo.env's DEMO_LOG_FORMAT: console is Caddy's text), with what a request may carry
+	# Caddy's own messages (a failed proxy request includes the request), in the stack's log
+	# format (stack.env's STACK_LOG_FORMAT: console is Caddy's text), with what a request may carry
 	# that must not be logged left out (docs/LOGGING.md, section 6).
 	log default {
 		output stdout
 		format filter {
-			wrap {$DEMO_CADDY_LOG_FORMAT:console}
+			wrap {$STACK_CADDY_LOG_FORMAT:console}
 			fields {
 				request>uri query {
 					delete token
@@ -45,25 +45,25 @@
 	}
 }
 
-# The admin's sign-in in front of a site, on a demo published beyond this machine: DEMO_PRIVATE is
-# `import demo_private` there, empty on a local demo.
-(demo_private) {
+# The admin's sign-in in front of a site, on a stack published beyond this machine: STACK_PRIVATE is
+# `import stack_private` there, empty on a local stack.
+(stack_private) {
 	basic_auth {
-		{$DEMO_ADMIN_EMAIL} {$DEMO_ADMIN_PASSWORD_HASH}
+		{$STACK_ADMIN_EMAIL} {$STACK_ADMIN_PASSWORD_HASH}
 	}
 	# The edge's sign-in ends here: the site behind it never sees the header (Grafana would take it
 	# for a sign-in of its own and refuse it).
 	request_header -Authorization
 }
 
-# The request log of a site that has none of its own: the demo's sites below and pacod-ap's
+# The request log of a site that has none of its own: the stack's sites below and pacod-ap's
 # (AP_SITE_OPTIONS). The same format and redaction as the global log above. Defined before the
 # products' sites are imported, which use it.
-(demo_access_log) {
+(stack_access_log) {
 	log {
 		output stdout
 		format filter {
-			wrap {$DEMO_CADDY_LOG_FORMAT:console}
+			wrap {$STACK_CADDY_LOG_FORMAT:console}
 			fields {
 				request>uri query {
 					delete token
@@ -86,14 +86,14 @@
 
 import /etc/caddy/sites/*.caddy
 
-# The demo's home page (home/): every product, what it is, its admin and its websites, with its
-# robots.txt, sitemap.xml and llms.txt. Templates: the links are made from DEMO_DOMAIN,
-# DEMO_URL_SCHEME and DEMO_URL_PORT; the mime list replaces Caddy's default (HTML and text), so it
+# The stack's home page (home/): every product, what it is, its admin and its websites, with its
+# robots.txt, sitemap.xml and llms.txt. Templates: the links are made from STACK_DOMAIN,
+# STACK_URL_SCHEME and STACK_URL_PORT; the mime list replaces Caddy's default (HTML and text), so it
 # names those too, and the XML a sitemap.xml is served as. The bare domain names this block, so it
 # wins over pacod-cms's catch-all (every host no other block names).
-{$DEMO_HOME_SITE} {
-	{$DEMO_TLS}
-	import demo_access_log
+{$STACK_HOME_SITE} {
+	{$STACK_TLS}
+	import stack_access_log
 	root * /srv/home
 	templates {
 		mime text/html text/plain text/xml application/xml
@@ -101,25 +101,25 @@ import /etc/caddy/sites/*.caddy
 	file_server
 }
 
-# Grafana: the dashboards of every product, anonymous read-only. On a public demo behind the
+# Grafana: the dashboards of every product, anonymous read-only. On a public stack behind the
 # admin's sign-in too: a viewer can query Prometheus through it.
 {$GRAFANA_SITE} {
-	{$DEMO_PRIVATE}
-	import demo_access_log
+	{$STACK_PRIVATE}
+	import stack_access_log
 	reverse_proxy pacod-grafana:3000
 }
 
 # The mail sink: every mail the stack sends (invitations, confirmations, reset links) ends here.
 {$MAIL_SITE} {
-	{$DEMO_PRIVATE}
-	import demo_access_log
+	{$STACK_PRIVATE}
+	import stack_access_log
 	reverse_proxy pacod-mailpit:8025
 }
 
 # Prometheus, for ad-hoc queries.
 {$PROMETHEUS_SITE} {
-	{$DEMO_PRIVATE}
-	import demo_access_log
+	{$STACK_PRIVATE}
+	import stack_access_log
 	reverse_proxy pacod-prometheus:9090
 }
 

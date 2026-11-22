@@ -1,10 +1,10 @@
 # Adapts pacod-gw's app file and its development overlay (../pacod-gw/deploy/docker-compose.yml,
 # docker-compose.dev.yml: the image builds and the mock provider gw-mock) to the full stack:
-# sign-in through the shared pacod-id (PGW_AUTH=oidc), the demo's secrets instead of the
+# sign-in through the shared pacod-id (PGW_AUTH=oidc), the stack's secrets instead of the
 # development ones, and no published ports (the edge serves the console and the data plane).
-# The response cache's Valkey (gw-valkey) gets the demo's password too: the gateway's preflight,
-# the store and the gateway must agree on it. The demo starts with the response cache on, while a
-# gateway's own default is off. The load tests' agent and mock run too, with the demo's agent
+# The response cache's Valkey (gw-valkey) gets the stack's password too: the gateway's preflight,
+# the store and the gateway must agree on it. The stack starts with the response cache on, while a
+# gateway's own default is off. The load tests' agent and mock run too, with the stack's agent
 # token: the console's load tests and pacod-benchmark share them.
 services:
   gw-preflight:
@@ -35,7 +35,7 @@ services:
   pacod-gw:
     ports: !reset []
     environment:
-      # As in production: the development file keeps 0.0.0.0 for its port 18081, which the demo
+      # As in production: the development file keeps 0.0.0.0 for its port 18081, which the stack
       # does not publish, so the management API listens on pacod-admin-net alone.
       PGW_ADMIN_LISTEN: pacod-gw-admin:8081
       DATABASE_URL: postgres://pacod_gw:${GW_DB_PASSWORD}@pacod-postgres:5432/pacod_gw
@@ -100,7 +100,7 @@ services:
   gw-mock:
     ports: !reset []
 
-  # The load tests' agent and mock (pacod-gw's docker-compose.load*.yml), with the demo's agent
+  # The load tests' agent and mock (pacod-gw's docker-compose.load*.yml), with the stack's agent
   # token instead of the development one; pacod-benchmark drives the same agent (overlays/bench.yml).
   gw-load-agent:
     ports: !reset []
@@ -117,12 +117,12 @@ services:
   # (0600) under .state/broker.
   gw-broker:
     ports: !reset []
-    user: "${DEMO_UID}:${DEMO_GID}"
+    user: "${STACK_UID}:${STACK_GID}"
     volumes: !override
-      - ${DEMO_STATE}/broker:/etc/gw-broker:ro
+      - ${STACK_STATE}/broker:/etc/gw-broker:ro
     environment:
-      RUST_LOG: ${DEMO_LOG_LEVEL}
-      GWB_LOG_FORMAT: ${DEMO_LOG_FORMAT}
+      RUST_LOG: ${STACK_LOG_LEVEL}
+      GWB_LOG_FORMAT: ${STACK_LOG_FORMAT}
       GWB_GW_TOKEN: ${GWB_GW_TOKEN:-}
       GWB_CONSUMER_TOKEN: ${GWB_CONSUMER_TOKEN:-}
       GWB_PUBLIC_URL: ${GW_API_ORIGIN}

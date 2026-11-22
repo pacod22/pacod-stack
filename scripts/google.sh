@@ -1,8 +1,8 @@
 #!/bin/sh
-# Starward's Google Tag Manager container and Search Console verification (demo.env's
-# DEMO_STARWARD_GTM_ID and DEMO_STARWARD_GOOGLE_SITE_VERIFICATION), written into its settings: the
+# Starward's Google Tag Manager container and Search Console verification (stack.env's
+# STACK_STARWARD_GTM_ID and STACK_STARWARD_GOOGLE_SITE_VERIFICATION), written into its settings: the
 # CMS's siteSettings document of the website `space`, whose gtmId and googleSiteVerification every
-# template set renders (pacod-cms README.md: Configuring a website). demo.env owns these two fields:
+# template set renders (pacod-cms README.md: Configuring a website). stack.env owns these two fields:
 # an empty value removes the field. The home page's are the edge's (config/Caddyfile).
 #
 #   sh scripts/google.sh      run by make up, make reset and make cms-space, after scripts/render-env.sh
@@ -14,8 +14,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-gtm=$(sed -n 's/^DEMO_STARWARD_GTM_ID=//p' .state/env/stack.env)
-verification=$(sed -n 's/^DEMO_STARWARD_GOOGLE_SITE_VERIFICATION=//p' .state/env/stack.env)
+gtm=$(sed -n 's/^STACK_STARWARD_GTM_ID=//p' .state/env/stack.env)
+verification=$(sed -n 's/^STACK_STARWARD_GOOGLE_SITE_VERIFICATION=//p' .state/env/stack.env)
 
 if ! docker ps --format '{{.Names}}' | grep -qx cms-mongo; then
 	echo "google: the CMS's database is not running; Starward's Google settings are left as they are"

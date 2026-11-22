@@ -1,5 +1,5 @@
 # Adapts pacod-cms's app file (../pacod-cms/docker-compose.yml) to the full stack: sign-in
-# through the shared pacod-id, AI through the shared gateway, the website files under the demo's
+# through the shared pacod-id, AI through the shared gateway, the website files under the stack's
 # .state/ instead of the cms checkout, and no published ports (the edge serves the studio and the
 # websites).
 services:
@@ -14,21 +14,21 @@ services:
     # As the user who runs make, not the image's own (uid 100): on Linux that one cannot write the
     # log directory render-env.sh made, nor the studio the website files below, where every demo
     # picture failed and with it every demo article. The files stay that user's (make clean).
-    user: "${DEMO_UID}:${DEMO_GID}"
+    user: "${STACK_UID}:${STACK_GID}"
     ports: !reset []
     environment:
-      SITE_PUBLIC_SCHEME: ${DEMO_URL_SCHEME}
-      SITE_PUBLIC_PORT: ${DEMO_URL_PORT}
+      SITE_PUBLIC_SCHEME: ${STACK_URL_SCHEME}
+      SITE_PUBLIC_PORT: ${STACK_URL_PORT}
 
   cms-studio:
-    user: "${DEMO_UID}:${DEMO_GID}"
+    user: "${STACK_UID}:${STACK_GID}"
     ports: !reset []
     environment:
-      SITE_PUBLIC_SCHEME: ${DEMO_URL_SCHEME}
-      SITE_PUBLIC_PORT: ${DEMO_URL_PORT}
+      SITE_PUBLIC_SCHEME: ${STACK_URL_SCHEME}
+      SITE_PUBLIC_PORT: ${STACK_URL_PORT}
       # Over HTTPS the studio's two cookies are __Host- ones, as in pacod-cms's prod profile
       # (application-prod.properties): no other host -- a website on a sibling subdomain included
-      # (DEMO_SITE_DOMAIN_SHARED) -- can set them. The dev profile the demo runs leaves them plain.
+      # (STACK_SITE_DOMAIN_SHARED) -- can set them. The dev profile the stack runs leaves them plain.
       PACOD_STUDIO_HOST_COOKIES: ${CMS_HOST_COOKIES}
       SERVER_SERVLET_SESSION_COOKIE_NAME: ${CMS_SESSION_COOKIE}
       SERVER_SERVLET_SESSION_COOKIE_SECURE: ${CMS_HOST_COOKIES}

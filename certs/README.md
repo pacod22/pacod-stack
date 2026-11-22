@@ -1,6 +1,6 @@
-# certs/: the demo's HTTPS certificate
+# certs/: the stack's HTTPS certificate
 
-demo.env names two files here (`DEMO_TLS_CERT`, `DEMO_TLS_KEY`). The edge (pacod-caddy) mounts
+stack.env names two files here (`STACK_TLS_CERT`, `STACK_TLS_KEY`). The edge (pacod-caddy) mounts
 this directory at `/etc/caddy/tls` and serves every site with that one certificate: nothing is
 obtained from a CA.
 
@@ -9,12 +9,12 @@ obtained from a CA.
 | `demo.pacod.io.crt` | the certificate, PEM, **the full chain** (the server's certificate first, then the intermediates) |
 | `demo.pacod.io.key` | its private key, PEM, unencrypted |
 
-The certificate must cover `demo.pacod.io` and `*.demo.pacod.io`, and `*.<DEMO_SITE_DOMAIN>`, the
-CMS's websites' own domain (demo.env; e.g. `*.pacod-sites.net`): one certificate with all three
+The certificate must cover `demo.pacod.io` and `*.demo.pacod.io`, and `*.<STACK_SITE_DOMAIN>`, the
+CMS's websites' own domain (stack.env; e.g. `*.pacod-sites.net`): one certificate with all three
 names, since the edge serves just the one. One wildcard level is enough: `app.`, `id.`,
 `console.`, `gw.`, `studio.`, `kb.`, `bench.`, `broker.`, `broker-api.`, `agents.`, `grafana.`, `mail.`, `prometheus.` under the first, and the
 websites `cms.` and `minimal.` (and any made in the studio) under the second. With
-`DEMO_SITE_DOMAIN_SHARED=true` and the websites under `DEMO_DOMAIN` itself, `*.demo.pacod.io`
+`STACK_SITE_DOMAIN_SHARED=true` and the websites under `STACK_DOMAIN` itself, `*.demo.pacod.io`
 covers them too, and two names are enough. `make preflight` warns when it does not cover them.
 
 **The files here now are placeholders:** a self-signed certificate for those names, so that the

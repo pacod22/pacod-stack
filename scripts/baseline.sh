@@ -1,5 +1,5 @@
 #!/bin/sh
-# The demo's original state, and the way back to it: `make baseline`, `make reset` and the nightly
+# The stack's original state, and the way back to it: `make baseline`, `make reset` and the nightly
 # reset (scripts/reset-scheduler.sh).
 #
 #   sh scripts/baseline.sh save       the stack's data as it is now becomes the baseline
@@ -8,29 +8,29 @@
 #
 # The baseline is a copy of every data volume of the stack, of the CMS's files (.state/cms/storage)
 # and of the bootstrap's credentials (.state/bootstrap.env, which belong to the copied databases),
-# kept in the Docker volume pacod-demo-baseline: labelled with the project, so `make clean` deletes
+# kept in the Docker volume pacod-stack-baseline: labelled with the project, so `make clean` deletes
 # it with the rest. .state/baseline, its date, says that a save finished: render-env.sh turns the
 # nightly reset on only with it. Saving and restoring stop every service but the edge (the home page stays up; the
 # products answer 502 meanwhile), copy while nothing writes the databases' files, and start them
 # again.
 #
-# Not copied, because they are caches or records rather than the demo's state: the models
+# Not copied, because they are caches or records rather than the stack's state: the models
 # (*-hf-cache, *-model-cache), the edge's own data, Prometheus's metrics and the old log volumes.
 # A volume made after the baseline (an optional component switched on later) is left as it is.
 set -eu
 cd "$(dirname "$0")/.."
 state=$(pwd)/.state
 
-PROJECT=pacod-demo
-BASELINE=pacod-demo-baseline
-IMAGE=pacod-demo-reset:dev
+PROJECT=pacod-stack
+BASELINE=pacod-stack-baseline
+IMAGE=pacod-stack-reset:dev
 # The edge stays up through a save or restore: it holds nothing that is copied.
 EDGE=pacod-caddy
 
 say() { echo "baseline: $*"; }
 die() { echo "baseline: $*" >&2; exit 1; }
 
-# The Makefile's COMPOSE: the products that run (DEMO_PRODUCTS). The volumes of the others are
+# The Makefile's COMPOSE: the products that run (STACK_PRODUCTS). The volumes of the others are
 # copied and restored all the same, while nothing uses them.
 compose() {
 	file=$state/compose.yml
@@ -71,7 +71,7 @@ start() {
 	stopped=false
 }
 
-# Whatever failed, a stopped stack is started again: a demo that is down is worse than one whose
+# Whatever failed, a stopped stack is started again: a stack that is down is worse than one whose
 # reset failed. The failure is still the exit status.
 finish() {
 	if [ "$stopped" = true ]; then
@@ -111,10 +111,10 @@ save() {
 			if [ -d /baseline/current ]; then mv /baseline/current /baseline/old; fi
 			mv /baseline/new /baseline/current
 			rm -rf /baseline/old
-			echo "baseline: $(du -sh /baseline/current | cut -f1) kept in the volume pacod-demo-baseline"'
+			echo "baseline: $(du -sh /baseline/current | cut -f1) kept in the volume pacod-stack-baseline"'
 	echo "$taken" > "$state/baseline"
 	start
-	say "saved: make reset, and every nightly reset, returns the demo to this state"
+	say "saved: make reset, and every nightly reset, returns the stack to this state"
 }
 
 restore() {

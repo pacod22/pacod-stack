@@ -1,12 +1,12 @@
-# The pacod full stack on one machine. Edit demo.env (and demo.local.env for the password and
+# The pacod full stack on one machine. Edit stack.env (and stack.local.env for the password and
 # provider keys, never committed), then:
 #
 #   make up        build what is missing, start everything, bootstrap, print the addresses
 #   make verify    check that the stack works as one platform
-#   make reset     undo every change: back to the baseline (also every night, DEMO_RESET_TIME)
+#   make reset     undo every change: back to the baseline (also every night, STACK_RESET_TIME)
 #   make down      stop; the data stays
 #   make start     start it again quickly (no build, bootstrap or seed); redeploy S=… one service
-#   make clean     stop and delete everything the demo made (data, state; IMAGES=1: images too;
+#   make clean     stop and delete everything the stack made (data, state; IMAGES=1: images too;
 #                  the downloaded models only with MODELS=1)
 #
 # Needs Docker (with Compose 2.24 or newer) and make; everything else runs in containers.
@@ -14,13 +14,13 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
 
-TOOLS := pacod-demo-tools:dev
+TOOLS := pacod-stack-tools:dev
 # Playwright with its browsers, for the home page's screenshots (make shots).
-SHOTS := pacod-demo-shots:dev
+SHOTS := pacod-stack-shots:dev
 # Docker's CLI, make and tar: the nightly reset's scheduler and the baseline's archiver.
-RESET := pacod-demo-reset:dev
+RESET := pacod-stack-reset:dev
 # The compose project: the eight repositories' own compose files plus the shared layer, for the
-# products demo.env's DEMO_PRODUCTS runs: .state/compose.yml, which scripts/render-env.sh makes
+# products stack.env's STACK_PRODUCTS runs: .state/compose.yml, which scripts/render-env.sh makes
 # from compose.yml without the others. COMPOSE_ALL: every product's (make clean).
 COMPOSE_WITH = COMPOSE_PROFILES=$$(cat .state/profiles 2>/dev/null || echo ui) docker compose \
 	--project-directory . -f
@@ -30,7 +30,7 @@ COMPOSE_ALL = $(COMPOSE_WITH) compose.yml
 # every product does): `if $(call runs,ap); then ...`.
 runs = { [ ! -f .state/products ] || grep -qw $(1) .state/products; }
 # The tools image on pacod-net, and on pacod-admin-net for the gateway's management API, with
-# the demo's state and the repositories it reuses.
+# the stack's state and the repositories it reuses.
 TOOLS_RUN = docker run --rm --network pacod-net --network pacod-admin-net --user $$(id -u):$$(id -g) \
 	-v "$(CURDIR):/work" -v "$(CURDIR)/.state:/state" \
 	-v "$(CURDIR)/../pacod-ap:/src/pacod-ap:ro" -v "$(CURDIR)/../pacod-cms:/src/pacod-cms:ro" \
@@ -50,14 +50,14 @@ HF_CACHE_OLD := pacod-demo_pacod-hf-cache
 
 .PHONY: help up run start redeploy restart verify down stop clean remove build status ps logs urls bootstrap \
 	preflight network tools init render seed hosts config shots cms-space cms-seed \
-	baseline first-baseline reset scheduler reset-image google prune
+	baseline first-baseline reset scheduler reset-image google prune migrate
 
 help:
-	@echo "pacod full-stack demo (configuration: demo.env)"
+	@echo "pacod full stack (configuration: stack.env)"
 	@echo ""
 	@echo "  make up        start the whole stack (the first run builds every image: 30+ minutes)"
 	@echo "  make verify    check the running stack end to end"
-	@echo "  make reset     undo every change: back to the baseline (also every night at DEMO_RESET_TIME)"
+	@echo "  make reset     undo every change: back to the baseline (also every night at STACK_RESET_TIME)"
 	@echo "  make down      stop it; data is kept"
 	@echo "  make clean     remove it: containers, volumes, generated state (IMAGES=1: images too;"
 	@echo "                 the downloaded models are kept, MODELS=1: those too)"
@@ -74,10 +74,11 @@ help:
 	@echo "  make baseline  keep the data as it is now as the state every reset returns to"
 	@echo "  make cms-space create the CMS's Starward website (magazine design) on a stack without it"
 	@echo "  make cms-seed SITE=<id> [DEMO=space]   the demo content into a CMS website without articles"
-	@echo "  make google    write Starward's Google settings (demo.env) into the CMS again"
+	@echo "  make google    write Starward's Google settings (stack.env) into the CMS again"
 	@echo "  make hosts     /etc/hosts lines (Safari and *.localhost, or a domain before its DNS;"
 	@echo "                 ADDR=<the server's address>: for the other machines on a local network)"
 	@echo "  make shots     retake the home page's screenshots from the running stack"
+	@echo "  make migrate   once, on a checkout that ran as pacod-demo: its configuration, containers, volumes"
 
 # ---- run ------------------------------------------------------------------------------------------
 
@@ -118,7 +119,7 @@ restart: render
 	@test -n "$(S)" || { echo 'usage: make restart S="<service> [<service>...]"' >&2; exit 1; }
 	$(COMPOSE) restart $(S)
 
-# The project's containers of services that do not run now (DEMO_PRODUCTS, compose's profiles).
+# The project's containers of services that do not run now (STACK_PRODUCTS, compose's profiles).
 # compose removes a left-out product's as orphans, but not one whose service is only in a profile
 # that is off (gw-broker without pacod-broker, pacod-ap's exporters without pacod-ap): its container
 # keeps running, through `up --remove-orphans` and `down --remove-orphans` alike. Before every start
@@ -127,21 +128,27 @@ restart: render
 prune: render
 	@services=$$($(COMPOSE) config --services) || exit 1; \
 	keep=" $$(echo $$services) "; \
-	docker ps -a --filter label=com.docker.compose.project=pacod-demo \
+	docker ps -a --filter label=com.docker.compose.project=pacod-stack \
 		--format '{{.Names}} {{.Label "com.docker.compose.service"}} {{.Label "com.docker.compose.oneoff"}}' | \
 	while read -r name service oneoff; do \
 		case "$$oneoff:$$keep" in True:* | *" $$service "*) continue ;; esac; \
-		echo "prune: removing $$name: $$service does not run (DEMO_PRODUCTS)"; \
+		echo "prune: removing $$name: $$service does not run (STACK_PRODUCTS)"; \
 		docker rm -f "$$name" >/dev/null; \
 	done
 
 # The machine's configuration: git ignores it; the first run copies the committed template.
-demo.env:
-	@cp demo.env.example $@
-	@echo "demo.env: copied from demo.env.example; edit it, then run make again" >&2; exit 1
+stack.env:
+	@if [ -f demo.env ]; then echo "stack.env: this checkout ran as pacod-demo (demo.env): run make migrate" >&2; exit 1; fi
+	@cp stack.env.example $@
+	@echo "stack.env: copied from stack.env.example; edit it, then run make again" >&2; exit 1
 
-preflight: demo.env
-	@set -a; . ./demo.env; [ ! -f demo.local.env ] || . ./demo.local.env; set +a; sh scripts/preflight.sh
+# A checkout that ran as pacod-demo (demo.env, the compose project pacod-demo) carried over to
+# pacod-stack, once: scripts/migrate-from-demo.sh.
+migrate:
+	@sh scripts/migrate-from-demo.sh
+
+preflight: stack.env
+	@set -a; . ./stack.env; [ ! -f stack.local.env ] || . ./stack.local.env; set +a; sh scripts/preflight.sh
 
 # pacod-admin-net carries the listeners only servers reach (the gateway's management API,
 # pacod-id's internal one) and must be internal; compose never checks that, so this does.
@@ -155,7 +162,7 @@ network:
 	@docker volume inspect $(HF_CACHE) >/dev/null 2>&1 || { \
 		docker volume create $(HF_CACHE) >/dev/null; \
 		if docker volume inspect $(HF_CACHE_OLD) >/dev/null 2>&1; then \
-			echo "network: copying the models from $(HF_CACHE_OLD) (make clean removes it)"; \
+			echo "network: copying the models from $(HF_CACHE_OLD) (make migrate says how to remove it)"; \
 			docker run --rm -v $(HF_CACHE_OLD):/from:ro -v $(HF_CACHE):/to alpine:3.20 cp -a /from/. /to/ || \
 				{ docker volume rm $(HF_CACHE) >/dev/null; echo "network: the copy failed; run it again" >&2; exit 1; }; \
 		fi; }
@@ -163,18 +170,22 @@ network:
 tools:
 	@docker image inspect $(TOOLS) >/dev/null 2>&1 || docker build -q -t $(TOOLS) tools/ >/dev/null
 
-# The secrets, once. Without .state/secrets.env but with the demo's volumes, the data depends
+# The secrets, once. Without .state/secrets.env but with the stack's volumes, the data depends
 # on secrets that are gone: refuse rather than make new ones.
 init: tools
-	@if [ ! -f .state/secrets.env ] && [ -n "$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-demo)" ]; then \
-		echo "init: .state/secrets.env is missing but the demo's volumes exist; run make clean first" >&2; exit 1; fi
+	@if [ -f .state/secrets.env ] && \
+		[ -n "$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-demo)" ] && \
+		[ -z "$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-stack)" ]; then \
+		echo "init: the data is still the old pacod-demo project's: run make migrate" >&2; exit 1; fi
+	@if [ ! -f .state/secrets.env ] && [ -n "$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-stack)" ]; then \
+		echo "init: .state/secrets.env is missing but the stack's volumes exist; run make clean first" >&2; exit 1; fi
 	@mkdir -p .state
 	@# A stack with no data yet: the first make up keeps what it makes as the baseline (first-baseline).
-	@if [ -z "$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-demo)" ]; then \
+	@if [ -z "$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-stack)" ]; then \
 		touch .state/baseline-pending; fi
 	@docker run --rm --user $$(id -u):$$(id -g) -v "$(CURDIR):/work" $(TOOLS) sh scripts/init-secrets.sh
 
-render: demo.env
+render: stack.env
 	@sh scripts/render-env.sh
 
 # The cross-product credentials (gateway keys and agents, service tokens), then the services that
@@ -182,8 +193,8 @@ render: demo.env
 # changed). Then pacod-ap's admin API registers its agents (profiles) in the gateway and binds
 # pacod-ap's keys to them, and the tools phase registers ap-api's /mcp as the gateway's tool
 # server pacod-ap: both need the recreated services. Last, pacod-ap's starter agent is offered on
-# pacod-broker as demo.env's AP_BROKER_OFFER says. Each step only for the products that run
-# (DEMO_PRODUCTS): scripts/bootstrap.py and scripts/broker-offer.sh skip the others' steps.
+# pacod-broker as stack.env's AP_BROKER_OFFER says. Each step only for the products that run
+# (STACK_PRODUCTS): scripts/bootstrap.py and scripts/broker-offer.sh skip the others' steps.
 bootstrap: network tools render
 	@# pacod-ap's keys are bound to its agents only while its running images name each call's
 	@# agent (scripts/ap-names-agents.sh); an older image keeps them unbound until make build.
@@ -206,7 +217,7 @@ bootstrap: network tools render
 # The app's own seed (pacod-ap's bootstrap-local): tables, the starter agent's facts, dev users,
 # and its corpus when its ingestion runs. Each step is idempotent. Nothing while pacod-ap does not run.
 seed:
-	@if ! $(call runs,ap); then echo "seed: pacod-ap does not run (DEMO_PRODUCTS): nothing to seed"; exit 0; fi; \
+	@if ! $(call runs,ap); then echo "seed: pacod-ap does not run (STACK_PRODUCTS): nothing to seed"; exit 0; fi; \
 	set -e; \
 	echo "seed: the app's database and starter agent"; \
 	docker exec ap-api python -m scripts.init_db >/dev/null; \
@@ -222,10 +233,10 @@ verify:
 #
 # The baseline is the stack's data at one moment (scripts/baseline.sh): the first make up of a fresh
 # stack keeps what it made, `make baseline` what there is now. `make reset` returns every product to
-# it, then runs the bootstrap again, which applies what demo.local.env has gained since (a provider
-# key). The scheduler does `make reset` every day at DEMO_RESET_TIME in DEMO_RESET_TIMEZONE
-# (demo.env); the home page says when. Both start the stack again, so both make the secrets first,
-# as make up does: a repository pulled since the last make up may need one the demo has not made
+# it, then runs the bootstrap again, which applies what stack.local.env has gained since (a provider
+# key). The scheduler does `make reset` every day at STACK_RESET_TIME in STACK_RESET_TIMEZONE
+# (stack.env); the home page says when. Both start the stack again, so both make the secrets first,
+# as make up does: a repository pulled since the last make up may need one the stack has not made
 # yet (pacod-gw's PGW_VALKEY_PASSWORD), and its preflight would stop the start without it.
 
 reset-image:
@@ -251,27 +262,27 @@ reset: init render prune reset-image
 # compose project, since a reset stops the project; as the user who runs make, with the socket's
 # group; and with the checkout (and the log directory, which may lie elsewhere) at their own paths,
 # so that the make, compose and docker run it starts hand Docker the host's paths. Off with no
-# DEMO_RESET_TIME, and until there is a baseline (render-env.sh's DEMO_RESET).
+# STACK_RESET_TIME, and until there is a baseline (render-env.sh's STACK_RESET).
 scheduler: render reset-image
 	@# Never in the middle of a reset: killed there, it would leave the stack stopped.
 	@if [ -d .state/baseline.lock ]; then \
-		echo "scheduler: a reset or baseline is running (docker logs pacod-demo-reset); try again when it is done" >&2; exit 1; fi
-	@docker rm -f pacod-demo-reset >/dev/null 2>&1 || true
+		echo "scheduler: a reset or baseline is running (docker logs pacod-stack-reset); try again when it is done" >&2; exit 1; fi
+	@docker rm -f pacod-stack-reset >/dev/null 2>&1 || true
 	@set -a; . .state/env/stack.env; set +a; \
-	if [ "$$DEMO_RESET" != true ]; then \
-		if [ -n "$$DEMO_RESET_TIME" ]; then echo "scheduler: no nightly reset until there is a baseline: make baseline"; fi; \
+	if [ "$$STACK_RESET" != true ]; then \
+		if [ -n "$$STACK_RESET_TIME" ]; then echo "scheduler: no nightly reset until there is a baseline: make baseline"; fi; \
 		exit 0; fi; \
 	sock=$$(docker run --rm --network none -v /var/run/docker.sock:/docker.sock $(RESET) stat -c %g /docker.sock); \
-	docker run -d --name pacod-demo-reset --restart unless-stopped --network none \
+	docker run -d --name pacod-stack-reset --restart unless-stopped --network none \
 		--log-opt max-size=10m --log-opt max-file=5 \
 		--user $$(id -u):$$(id -g) --group-add "$$sock" \
-		-e HOME=/tmp -e TZ="$$DEMO_RESET_TIMEZONE" -e RESET_AT="$$DEMO_RESET_TIME" \
+		-e HOME=/tmp -e TZ="$$STACK_RESET_TIMEZONE" -e RESET_AT="$$STACK_RESET_TIME" \
 		-v /var/run/docker.sock:/var/run/docker.sock \
-		-v "$(abspath $(CURDIR)/..):$(abspath $(CURDIR)/..)" -v "$$DEMO_LOG_DIR:$$DEMO_LOG_DIR" \
+		-v "$(abspath $(CURDIR)/..):$(abspath $(CURDIR)/..)" -v "$$STACK_LOG_DIR:$$STACK_LOG_DIR" \
 		-w "$(CURDIR)" $(RESET) sh scripts/reset-scheduler.sh >/dev/null; \
-	echo "scheduler: the demo resets every day at $$DEMO_RESET_TIME $$DEMO_RESET_TIMEZONE (docker logs pacod-demo-reset)"
+	echo "scheduler: the stack resets every day at $$STACK_RESET_TIME $$STACK_RESET_TIMEZONE (docker logs pacod-stack-reset)"
 
-# Starward's Google Tag Manager container and Search Console verification (demo.env), into its
+# Starward's Google Tag Manager container and Search Console verification (stack.env), into its
 # settings in the CMS. After first-baseline in make up (a fresh stack's CMS writes Starward's
 # settings until wait-cms is done) and after every reset (the baseline may hold others). The home
 # page's are the edge's: make up.
@@ -288,7 +299,7 @@ google: render
 # older one refuses the set before it creates anything. The baseline still holds the stack as it
 # was, so the nightly reset would take Starward back: make baseline afterwards.
 cms-space: render
-	@$(call runs,cms) || { echo "cms-space: pacod-cms does not run: add cms to DEMO_PRODUCTS (demo.env, or demo.local.env for this machine), then make up" >&2; exit 1; }
+	@$(call runs,cms) || { echo "cms-space: pacod-cms does not run: add cms to STACK_PRODUCTS (stack.env, or stack.local.env for this machine), then make up" >&2; exit 1; }
 	@host=$$(sed -n 's/^CMS_SPACE_HOST=//p' .state/env/stack.env); \
 	org="$(ORG)"; \
 	if [ -z "$$org" ]; then \
@@ -309,7 +320,7 @@ cms-space: render
 # It keeps the website's template set: Starward's layouts only on magazine (else cms-space).
 cms-seed: render
 	@test -n "$(SITE)" || { echo 'usage: make cms-seed SITE=<website id: demo, minimal, space> [DEMO=space]'; exit 2; }
-	@$(call runs,cms) || { echo "cms-seed: pacod-cms does not run: add cms to DEMO_PRODUCTS (demo.env, or demo.local.env for this machine), then make up" >&2; exit 1; }
+	@$(call runs,cms) || { echo "cms-seed: pacod-cms does not run: add cms to STACK_PRODUCTS (stack.env, or stack.local.env for this machine), then make up" >&2; exit 1; }
 	$(CMS_CLI) --seed-demo --site-id="$(SITE)" $(if $(DEMO),--demo="$(DEMO)")
 
 # ---- stop, remove ---------------------------------------------------------------------------------
@@ -317,42 +328,42 @@ cms-seed: render
 # Every target that runs compose renders first: the env files of an older checkout can lack
 # variables the compose files now read (compose then fails on, e.g., an empty port).
 #
-# down stops what runs, whatever demo.env and demo.local.env say now. By compose, with every
-# product's files (those DEMO_PRODUCTS no longer names too, as clean); then by the project's label
+# down stops what runs, whatever stack.env and stack.local.env say now. By compose, with every
+# product's files (those STACK_PRODUCTS no longer names too, as clean); then by the project's label
 # what compose leaves: a container of a profile that is off (make prune), and every container
 # when the configuration does not render (one being edited: an error in it must not keep the
 # stack running). The data is kept.
 down:
-	@docker rm -f pacod-demo-reset >/dev/null 2>&1 || true
+	@docker rm -f pacod-stack-reset >/dev/null 2>&1 || true
 	@if [ ! -f .state/secrets.env ]; then :; \
 	elif sh scripts/render-env.sh >/dev/null; then $(COMPOSE_ALL) down --remove-orphans; \
 	else echo "down: the configuration does not render (above): stopping the containers by their label"; fi; \
-	ids=$$(docker ps -aq --filter label=com.docker.compose.project=pacod-demo); \
+	ids=$$(docker ps -aq --filter label=com.docker.compose.project=pacod-stack); \
 	if [ -n "$$ids" ]; then docker stop $$ids >/dev/null && docker rm $$ids >/dev/null; fi; \
-	nets=$$(docker network ls -q --filter label=com.docker.compose.project=pacod-demo); \
+	nets=$$(docker network ls -q --filter label=com.docker.compose.project=pacod-stack); \
 	if [ -n "$$nets" ]; then docker network rm $$nets >/dev/null 2>&1 || true; fi
 
 stop: down
 
 clean:
 	@if [ "$(YES)" != 1 ]; then \
-		printf 'This deletes every container, volume and secret of the demo%s. Continue? [y/N] ' \
+		printf 'This deletes every container, volume and secret of the stack%s. Continue? [y/N] ' \
 			"$$( [ '$(IMAGES)' = 1 ] && echo ', and its images' )"; \
 		read ans; [ "$$ans" = y ] || [ "$$ans" = Y ] || { echo "clean: nothing removed"; exit 1; }; fi
 	@# The scheduler is not one of the project's containers (scheduler).
-	@docker rm -f pacod-demo-reset >/dev/null 2>&1 || true
+	@docker rm -f pacod-stack-reset >/dev/null 2>&1 || true
 	@# With its secrets the project is taken down by compose, from freshly rendered env files
-	@# (compose also knows its images), with every product's files, those DEMO_PRODUCTS leaves out
+	@# (compose also knows its images), with every product's files, those STACK_PRODUCTS leaves out
 	@# too; without them (a run that failed half-way) by its label. What compose leaves (a container
 	@# whose service is in a profile that is off, make prune) goes by its label as well.
 	@if [ -f .state/secrets.env ] && sh scripts/render-env.sh; then \
 		$(COMPOSE_ALL) down --volumes --remove-orphans $(if $(filter 1,$(IMAGES)),--rmi all); \
 	fi; \
-	ids=$$(docker ps -aq --filter label=com.docker.compose.project=pacod-demo); \
+	ids=$$(docker ps -aq --filter label=com.docker.compose.project=pacod-stack); \
 	if [ -n "$$ids" ]; then docker rm -f $$ids >/dev/null; fi
 	@# Volumes of services the compose files no longer define (an optional profile that was on,
 	@# a component removed since) are not removed by down: every volume of the project is.
-	@vols=$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-demo); \
+	@vols=$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-stack); \
 		if [ -n "$$vols" ]; then docker volume rm $$vols >/dev/null; fi
 	@if [ "$(IMAGES)" = 1 ]; then docker image rm $(TOOLS) $(SHOTS) $(RESET) >/dev/null 2>&1 || true; fi
 	@rm -rf .state
@@ -386,11 +397,11 @@ config: render
 
 urls: render
 	@set -a; . .state/env/stack.env; set +a; \
-	on() { case ",$$DEMO_PRODUCTS," in *,$$1,*) ;; *) return 1 ;; esac; }; \
+	on() { case ",$$STACK_PRODUCTS," in *,$$1,*) ;; *) return 1 ;; esac; }; \
 	echo ""; \
-	echo "pacod demo: $$DEMO_URL_SCHEME://<name>.$$DEMO_DOMAIN$${DEMO_URL_PORT:+:$$DEMO_URL_PORT}"; \
+	echo "pacod stack: $$STACK_URL_SCHEME://<name>.$$STACK_DOMAIN$${STACK_URL_PORT:+:$$STACK_URL_PORT}"; \
 	echo ""; \
-	echo "  Home (every product)        $$DEMO_ORIGIN"; \
+	echo "  Home (every product)        $$STACK_ORIGIN"; \
 	if on ap; then echo "  App (pacod-ap)              $$AP_ORIGIN"; fi; \
 	if on gw; then \
 		echo "  Gateway console (pacod-gw)  $$GW_CONSOLE_ORIGIN"; \
@@ -418,16 +429,16 @@ urls: render
 	echo "  Grafana                     $$GRAFANA_ORIGIN"; \
 	echo "  Mail (every mail sent)      $$MAIL_ORIGIN"; \
 	echo ""; \
-	echo "  Sign in everywhere as       $$DEMO_ADMIN_EMAIL"; \
-	echo "  Password                    $$DEMO_ADMIN_PASSWORD"; \
+	echo "  Sign in everywhere as       $$STACK_ADMIN_EMAIL"; \
+	echo "  Password                    $$STACK_ADMIN_PASSWORD"; \
 	echo ""; \
-	if [ "$$DEMO_RESET" = true ]; then \
-		echo "  Every change is undone every day at $$DEMO_RESET_TIME $$DEMO_RESET_TIMEZONE (make reset: now)"; \
+	if [ "$$STACK_RESET" = true ]; then \
+		echo "  Every change is undone every day at $$STACK_RESET_TIME $$STACK_RESET_TIMEZONE (make reset: now)"; \
 		echo "  back to the baseline of $$(cat .state/baseline)"; \
-	elif [ -n "$$DEMO_RESET_TIME" ]; then \
+	elif [ -n "$$STACK_RESET_TIME" ]; then \
 		echo "  No nightly reset yet: make baseline keeps the data as it is now as the state to return to"; \
 	else \
-		echo "  No nightly reset (DEMO_RESET_TIME is empty)"; fi; \
+		echo "  No nightly reset (STACK_RESET_TIME is empty)"; fi; \
 	echo ""
 
 # The home page's screenshots (home/screenshots/), taken from the running stack as its admin.
@@ -438,21 +449,21 @@ shots: network render
 		-v "$(CURDIR):/work" --env-file .state/env/stack.env $(SHOTS) python3 -I /work/scripts/shots.py
 
 # /etc/hosts lines for the host names the edge answers: at 127.0.0.1, for this machine, or at
-# ADDR=<the server's address>, for the other machines of a demo on a local server without DNS.
-# Not for a demo on localhost: browsers send *.localhost to their own machine whatever /etc/hosts
+# ADDR=<the server's address>, for the other machines of a stack on a local server without DNS.
+# Not for a stack on localhost: browsers send *.localhost to their own machine whatever /etc/hosts
 # says, so another machine reaches it through an SSH tunnel (README).
 hosts:
 	@addr="$(or $(ADDR),127.0.0.1)"; \
 	case $$addr in *[!0-9A-Fa-f.:]*) echo "hosts: ADDR=$$addr is not an IP address" >&2; exit 2 ;; esac; \
-	set -a; . ./demo.env; [ ! -f demo.local.env ] || . ./demo.local.env; set +a; \
-	case $$addr:$$DEMO_DOMAIN in 127.*:localhost | ::1:localhost) ;; *:localhost) \
-		echo "hosts: DEMO_DOMAIN is localhost, which browsers resolve to their own machine whatever" \
-			"/etc/hosts says: from another machine, use an SSH tunnel (README: A demo on a local server)" >&2; \
+	set -a; . ./stack.env; [ ! -f stack.local.env ] || . ./stack.local.env; set +a; \
+	case $$addr:$$STACK_DOMAIN in 127.*:localhost | ::1:localhost) ;; *:localhost) \
+		echo "hosts: STACK_DOMAIN is localhost, which browsers resolve to their own machine whatever" \
+			"/etc/hosts says: from another machine, use an SSH tunnel (README: A stack on a local server)" >&2; \
 		exit 2 ;; esac; \
-	sd=$${DEMO_SITE_DOMAIN:-$$DEMO_DOMAIN}; \
-	echo "# pacod demo: add to /etc/hosts for browsers that do not resolve *.$$DEMO_DOMAIN and *.$$sd"; \
-	if [ "$$DEMO_DOMAIN" != localhost ]; then echo "$$addr $$DEMO_DOMAIN"; fi; \
-	for h in id app chat console gw $${DEMO_STUDIO_SUBDOMAIN:-studio} kb bench broker broker-api agg agg-api agents grafana mail prometheus; do \
-		echo "$$addr $$h.$$DEMO_DOMAIN"; done; \
-	for h in $${DEMO_CMS_SUBDOMAIN:-cms} $${DEMO_CMS_MINIMAL_SUBDOMAIN:-minimal} $${DEMO_CMS_SPACE_SUBDOMAIN:-space}; do \
+	sd=$${STACK_SITE_DOMAIN:-$$STACK_DOMAIN}; \
+	echo "# pacod stack: add to /etc/hosts for browsers that do not resolve *.$$STACK_DOMAIN and *.$$sd"; \
+	if [ "$$STACK_DOMAIN" != localhost ]; then echo "$$addr $$STACK_DOMAIN"; fi; \
+	for h in id app chat console gw $${STACK_STUDIO_SUBDOMAIN:-studio} kb bench broker broker-api agg agg-api agents grafana mail prometheus; do \
+		echo "$$addr $$h.$$STACK_DOMAIN"; done; \
+	for h in $${STACK_CMS_SUBDOMAIN:-cms} $${STACK_CMS_MINIMAL_SUBDOMAIN:-minimal} $${STACK_CMS_SPACE_SUBDOMAIN:-space}; do \
 		echo "$$addr $$h.$$sd"; done

@@ -3,13 +3,13 @@
     make bootstrap        (also the last step of make up)
     bootstrap.py tools    the tools phase alone (step 9; make bootstrap runs it after the rest)
 
-Runs in the pacod-demo-tools image on pacod-net, with the repositories mounted read-only under
-/src and the demo's state under /state. Nothing here is new logic: it drives the scripts the
-products already ship, pointed at the demo's files instead of a checkout's.
+Runs in the pacod-stack-tools image on pacod-net, with the repositories mounted read-only under
+/src and the stack's state under /state. Nothing here is new logic: it drives the scripts the
+products already ship, pointed at the stack's files instead of a checkout's.
 
 1. The gateway (pacod-ap's scripts/gw_bootstrap.py, imported): an admin token through the
    bootstrap admin's sign-in, the platform configuration (mock providers, or the real ones when
-   demo.env has a provider key), provider credentials, one gateway key per calling service
+   stack.env has a provider key), provider credentials, one gateway key per calling service
    (the app's four plus pacod-cms and pacod-kb), and the app's report and admin tokens.
 2. pacod-benchmark's admin token (BENCH_GW_ADMIN_TOKEN): a platform admin of the gateway, as the
    benchmark sets up and removes its own organisation, workspaces and keys for every run.
@@ -22,7 +22,7 @@ products already ship, pointed at the demo's files instead of a checkout's.
    cms.platform_admin). The studio stores the pair and uses it from the next call. PACOD_GW_API_KEY
    in cms.env stays, as the fallback the stored pair overrides. Then, the same way, the models
    (/internal/v1/ai-models): CMS_AI_MODEL as the default and CMS_AI_MODEL_<FEATURE> per feature,
-   a blank one clearing that feature's choice, so demo.env decides; PACOD_AI_MODEL stays too.
+   a blank one clearing that feature's choice, so stack.env decides; PACOD_AI_MODEL stays too.
 
 6. pacod-broker for the gateway (pacod-gw's gw-broker and core, docs/pacod-gw.md of
    pacod-broker): a gateway token with broker_bridge (GWB_GW_TOKEN); pacod-id service accounts
@@ -53,8 +53,8 @@ products already ship, pointed at the demo's files instead of a checkout's.
    one an MCP client of the gateway's /mcp uses. No family service speaks A2A yet, so the
    gateway's A2A proxy has no remote agent here.
 
-Only the products that run are bootstrapped (demo.env's DEMO_PRODUCTS, which scripts/render-env.sh
-resolves into DEMO_PRODUCTS and DEMO_ADMIN_ROLES of stack.env): without pacod-gw, steps 1, 2, 5, 6,
+Only the products that run are bootstrapped (stack.env's STACK_PRODUCTS, which scripts/render-env.sh
+resolves into STACK_PRODUCTS and STACK_ADMIN_ROLES of stack.env): without pacod-gw, steps 1, 2, 5, 6,
 8 and 9 are left out, and the aggregator's token for the gateway; without pacod-broker, 6 and 7; a
 product's own step, account or token is made only while it runs. The gateway keys of step 1 are
 made for every product all the same, so a product added later finds its key there.
@@ -89,7 +89,7 @@ OUT = STATE / "bootstrap.env"
 sys.path.insert(0, str(AP / "scripts"))
 import gw_bootstrap as gw  # noqa: E402
 
-# The scripts' own files, redirected to the demo's state. ROOT is "/" so that their messages,
+# The scripts' own files, redirected to the stack's state. ROOT is "/" so that their messages,
 # which print paths relative to it, work for paths outside a pacod-ap checkout.
 gw.ROOT = Path("/")
 gw.GATEWAY_ENV = OUT
@@ -119,9 +119,9 @@ gw.SERVICES = [
 # header, and older product images send none.
 AP_NAMES_AGENTS = os.environ.get("AP_GW_AGENTS") == "1"
 PRODUCT_AGENTS = [
-    ("pacod-cms", "pacod-cms", "The CMS studio's AI features (pacod-demo)"),
-    ("pacod-kb", "pacod-kb", "The knowledge base's converter and content security (pacod-demo)"),
-    ("pacod-aggregator", "pacod-aggregator", "The aggregator's reading of vendors' pages (pacod-demo)"),
+    ("pacod-cms", "pacod-cms", "The CMS studio's AI features (pacod-stack)"),
+    ("pacod-kb", "pacod-kb", "The knowledge base's converter and content security (pacod-stack)"),
+    ("pacod-aggregator", "pacod-aggregator", "The aggregator's reading of vendors' pages (pacod-stack)"),
 ]
 if hasattr(gw, "KEY_AGENTS"):
     if not AP_NAMES_AGENTS:
@@ -133,8 +133,8 @@ if hasattr(gw, "KEY_AGENTS"):
 
 ISSUER = os.environ["PACOD_ID_ISSUER"]
 # The products that run, by their overlays' names (render-env.sh); every one in an env file
-# rendered before DEMO_PRODUCTS.
-PRODUCTS = set(os.environ.get("DEMO_PRODUCTS", "id,gw,ap,cms,kb,bench,broker,agg").split(","))
+# rendered before STACK_PRODUCTS.
+PRODUCTS = set(os.environ.get("STACK_PRODUCTS", "id,gw,ap,cms,kb,bench,broker,agg").split(","))
 
 
 def product_runs(product: str) -> bool:
@@ -146,7 +146,7 @@ ADMIN_URL = "http://pacod-gw-admin:8081"
 DATA_URL = "http://pacod-gw:8080"
 # The studio's internal API, on pacod-net (Caddy does not route /internal/).
 CMS_STUDIO = "http://cms-studio:7443"
-CMS_ADMIN_NAME = "pacod-demo cms admin"
+CMS_ADMIN_NAME = "pacod-stack cms admin"
 # pacod-aggregator's public API, on pacod-net.
 AGG_URL = "http://pacod-aggregator:8150"
 # The mock providers whose models carry real names, with their vendors in pacod-aggregator's
@@ -154,7 +154,7 @@ AGG_URL = "http://pacod-aggregator:8150"
 MOCK_VENDORS = {"mock-deepseek": "deepseek", "mock-gemini": "google", "mock-glm": "zai"}
 # pacod-broker's public API, on pacod-net; its accounts at pacod-id carry this prefix.
 BROKER_URL = "http://pacod-broker:8060"
-BROKER_ACCOUNT = "pacod-demo gw-broker"
+BROKER_ACCOUNT = "pacod-stack gw-broker"
 # The studio's AI features (pacod-cms's AiFeature), each set by CMS_AI_MODEL_<NAME>.
 CMS_AI_FEATURES = ("translate", "pdf", "assist", "vision", "design")
 # The tools phase: ap-api's MCP endpoint on pacod-net, the gateway's names for it, and the key an
@@ -163,18 +163,26 @@ AP_MCP = "http://ap-api:8000/mcp"
 TOOL_SERVER = "pacod-ap"
 TOOL_BUNDLE = "pacod-ap-tools"
 TOOLS_KEY = ("pacod-tools", "TOOLS_GW_KEY", None)
-TOOLS_ACCOUNT = "pacod-demo gw tools"
+TOOLS_ACCOUNT = "pacod-stack gw tools"
 
 
 def say(msg: str) -> None:
     print(f"bootstrap: {msg}", flush=True)
 
 
+def account_named(listed: dict, name: str) -> dict | None:
+    """The active pacod-id service account `name`, or the one a stack that ran as pacod-demo made
+    under that name's old prefix (make migrate): found and kept, not made again beside it."""
+    names = (name, name.replace("pacod-stack", "pacod-demo", 1))
+    return next((a for a in listed.get("service_accounts", [])
+                 if a.get("name") in names and a.get("status") != "disabled"), None)
+
+
 def gateway() -> gw.Api:
     providers = gw.read_env(gw.PROVIDERS_ENV)
     live = any(providers.get(v) for v in gw.PROVIDER_KEYS.values())
     env = "live" if live else "dev"
-    say(f"gateway: {'real providers (a key is set in demo.local.env)' if live else 'the mock provider'}")
+    say(f"gateway: {'real providers (a key is set in stack.local.env)' if live else 'the mock provider'}")
     # The admin token always comes the development way, through the bootstrap admin's sign-in at
     # pacod-id (the live way expects a token made by hand in the console).
     api = gw.admin_api("dev", ADMIN_URL, ISSUER)
@@ -193,7 +201,7 @@ def gateway() -> gw.Api:
 
 def cms_provisioner() -> None:
     # id-provisioner.mjs reads the admin's sign-in from <dir>/.env and writes the account and the
-    # token back there; the demo gives it a directory of its own.
+    # token back there; the stack gives it a directory of its own.
     work = STATE / "cms"
     work.mkdir(parents=True, exist_ok=True)
     env_file = work / ".env"
@@ -201,8 +209,8 @@ def cms_provisioner() -> None:
     gw.write_env(
         env_file,
         {
-            "ID_ADMIN_EMAIL": os.environ["DEMO_ADMIN_EMAIL"],
-            "ID_ADMIN_PASSWORD": os.environ["DEMO_ADMIN_PASSWORD"],
+            "ID_ADMIN_EMAIL": os.environ["STACK_ADMIN_EMAIL"],
+            "ID_ADMIN_PASSWORD": os.environ["STACK_ADMIN_PASSWORD"],
             **{k: v for k, v in have.items() if k.startswith("PACOD_ID_PROVISIONER_")},
         },
     )
@@ -278,10 +286,10 @@ class IdSession:
 
 def admin_roles() -> None:
     # The roles pacod-id was told to give, of the products that run (render-env.sh's
-    # DEMO_ADMIN_ROLES; one that does not run pushes no roles to pacod-id, which would be waited
+    # STACK_ADMIN_ROLES; one that does not run pushes no roles to pacod-id, which would be waited
     # for), else all from the file pacod-id reads them from. Added as the admin itself, whose
     # id.admin may give any role; none is ever taken away.
-    roles = os.environ.get("DEMO_ADMIN_ROLES")
+    roles = os.environ.get("STACK_ADMIN_ROLES")
     if roles is None:
         roles = gw.read_env(STATE / "env" / "id.env").get("PID_BOOTSTRAP_ADMIN_ROLES", "")
     wanted = [r for r in roles.split(",") if r]
@@ -329,8 +337,7 @@ def service_token(session: IdSession, name: str, bindings: list[tuple[str, str]]
     status, listed = session.call("GET", "/ui-api/v1/admin/service-accounts")
     if status != 200:
         gw.fail(f"pacod-id did not list its service accounts ({status}): {gw.short(listed)}")
-    account = next((a for a in listed.get("service_accounts", [])
-                    if a.get("name") == name and a.get("status") != "disabled"), None)
+    account = account_named(listed, name)
     if account is None:
         status, account = session.call("POST", "/ui-api/v1/admin/service-accounts", {"name": name})
         if status != 201:
@@ -409,15 +416,15 @@ def broker(api: gw.Api | None) -> None:
 
     # pacod-ap is one installation: one account announces its agents and searches the broker.
     if product_runs("ap"):
-        mint("BROKER_AP_TOKEN", "pacod-demo ap broker",
+        mint("BROKER_AP_TOKEN", "pacod-stack ap broker",
              [("broker.consumer", "platform"), ("broker.provider", "platform")])
     # The CMS studio reads with this one; each organisation announces with its own, which the
     # studio's provisioner makes (pacod-cms's BrokerProviders), hence broker.provisioner.
     if product_runs("cms"):
-        mint("CMS_BROKER_TOKEN", "pacod-demo cms broker", [("broker.consumer", "platform")])
+        mint("CMS_BROKER_TOKEN", "pacod-stack cms broker", [("broker.consumer", "platform")])
     # pacod-kb only reads the broker (its Broker page), so its own account holds broker.consumer.
     if product_runs("kb"):
-        mint("KB_BROKER_TOKEN", "pacod-demo kb broker", [("broker.consumer", "platform")])
+        mint("KB_BROKER_TOKEN", "pacod-stack kb broker", [("broker.consumer", "platform")])
     provisioner = gw.read_env(OUT).get("PACOD_ID_PROVISIONER_ACCOUNT")
     if provisioner and product_runs("cms"):
         session = session or IdSession(ident["PID_BOOTSTRAP_ADMIN_EMAIL"], ident["PID_BOOTSTRAP_ADMIN_PASSWORD"])
@@ -433,7 +440,7 @@ def aggregator() -> None:
         return
     ident = gw.read_env(gw.ID_ENV)
     session = IdSession(ident["PID_BOOTSTRAP_ADMIN_EMAIL"], ident["PID_BOOTSTRAP_ADMIN_PASSWORD"])
-    made = service_token(session, "pacod-demo gw aggregator", [("agg.consumer", "platform")])
+    made = service_token(session, "pacod-stack gw aggregator", [("agg.consumer", "platform")])
     if made is not None:
         gw.write_env(OUT, {var: made})
         say(f"aggregator: made {var} (agg.consumer)")
@@ -532,8 +539,7 @@ def cms_admin_token() -> str | None:
     status, listed = session.call("GET", "/ui-api/v1/admin/service-accounts")
     if status != 200:
         gw.fail(f"pacod-id did not list its service accounts ({status}): {gw.short(listed)}")
-    account = next((a for a in listed.get("service_accounts", [])
-                    if a.get("name") == CMS_ADMIN_NAME and a.get("status") != "disabled"), None)
+    account = account_named(listed, CMS_ADMIN_NAME)
     if account is None:
         status, account = session.call("POST", "/ui-api/v1/admin/service-accounts", {"name": CMS_ADMIN_NAME})
         if status != 201:
@@ -576,7 +582,7 @@ def cms_put(path: str, token: str, body: dict):
 
 
 def cms_models(token: str) -> None:
-    """demo.env's models into the running studio: the default and every feature, blank clearing
+    """stack.env's models into the running studio: the default and every feature, blank clearing
     that feature's choice. The studio checks each against what the gateway offers this key and
     what the feature needs; a refusal is said, PACOD_AI_MODEL then applies."""
     default = os.environ.get("CMS_AI_MODEL", "").strip()
@@ -589,7 +595,7 @@ def cms_models(token: str) -> None:
         say(f"cms: the studio already uses {default or 'PACOD_AI_MODEL'} by default ({chosen})")
     elif status == 422 and isinstance(answer, dict):
         say(f"cms: the studio refused the models ({answer.get('code')} for {answer.get('field')}: "
-            f"{answer.get('error')}); fix CMS_AI_MODEL* in demo.env and make bootstrap")
+            f"{answer.get('error')}); fix CMS_AI_MODEL* in stack.env and make bootstrap")
     elif status == 404:
         say("cms: the studio predates /internal/v1/ai-models (rebuild pacod-cms); PACOD_AI_MODEL applies")
     else:
@@ -682,7 +688,7 @@ def tools() -> None:
     current = [c for c in creds if c.get("state") == "current" and c.get("scope") != "workspace"]
     if rotated or not current:
         api.call("POST", f"{servers}/{sid}/credentials",
-                 {"label": "pacod-demo", "secret": token, "make_current": True})
+                 {"label": "pacod-stack", "secret": token, "make_current": True})
         say("tools: the tool server's credential is GW_AP_MCP_TOKEN")
 
     # Approval: the stack's own server, so its tools are approved as the probe sees them. A tool an
@@ -719,7 +725,7 @@ def tools() -> None:
 
     bundles = f"/orgs/{org}/workspaces/{ws}/tool-bundles"
     if api.find(bundles, TOOL_BUNDLE) is None:
-        api.call("POST", bundles, {"name": TOOL_BUNDLE, "description": "pacod-ap's tools (pacod-demo)",
+        api.call("POST", bundles, {"name": TOOL_BUNDLE, "description": "pacod-ap's tools (pacod-stack)",
                                    "allow": [f"mcp:{TOOL_SERVER}/*"]})
         say(f"tools: made the bundle {TOOL_BUNDLE}")
     # The key comes after the bundle: a key may name only bundles the workspace has.
@@ -734,11 +740,11 @@ def main() -> None:
         if product_runs("ap"):
             tools()
         else:
-            say("tools: pacod-ap does not run (DEMO_PRODUCTS): no tool server")
+            say("tools: pacod-ap does not run (STACK_PRODUCTS): no tool server")
         return
     left_out = [p for p in ("gw", "ap", "cms", "kb", "bench", "broker", "agg") if not product_runs(p)]
     if left_out:
-        say(f"the products that run: {', '.join(sorted(PRODUCTS))} (DEMO_PRODUCTS); not {', '.join(left_out)}")
+        say(f"the products that run: {', '.join(sorted(PRODUCTS))} (STACK_PRODUCTS); not {', '.join(left_out)}")
     api = gateway() if product_runs("gw") else None
     if product_runs("bench"):
         bench(api)
@@ -749,7 +755,7 @@ def main() -> None:
         if api is not None:
             cms_gateway_key()
         else:
-            say("cms: pacod-gw does not run (DEMO_PRODUCTS): the studio's AI features have no gateway")
+            say("cms: pacod-gw does not run (STACK_PRODUCTS): the studio's AI features have no gateway")
     if product_runs("broker"):
         broker(api)
     # The gateway's core reads the aggregator's catalogue (aggregator) and syncs its models' data

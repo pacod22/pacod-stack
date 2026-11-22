@@ -1,5 +1,5 @@
 # Adapts pacod-benchmark's app file (../pacod-benchmark/docker-compose.yml) to the full stack:
-# sign-in through the shared pacod-id, the demo's secrets, no published ports (the edge serves
+# sign-in through the shared pacod-id, the stack's secrets, no published ports (the edge serves
 # the UI), and the gateway of this stack as the one it manages.
 #
 # It drives the gateway's own load agent (gw-load-agent, pacod-gw's docker-compose.load.yml), in
@@ -17,15 +17,15 @@ services:
     ports: !reset []
     environment:
       DATABASE_URL: postgres://bench:${BENCH_DB_PASSWORD}@pacod-postgres:5432/bench
-      RUST_LOG: ${DEMO_LOG_LEVEL},sqlx=warn
-      BENCH_LOG_FORMAT: ${DEMO_LOG_FORMAT}
+      RUST_LOG: ${STACK_LOG_LEVEL},sqlx=warn
+      BENCH_LOG_FORMAT: ${STACK_LOG_FORMAT}
       BENCH_ID_ISSUER: ${PACOD_ID_ISSUER}
       BENCH_ID_SERVICE_SECRET: ${BENCH_ID_SERVICE_SECRET}
       BENCH_GW_NAME: demo-gateway
       BENCH_GW_ADMIN_URL: ${BENCH_GW_ADMIN_URL:-}
       BENCH_GW_ADMIN_TOKEN: ${BENCH_GW_ADMIN_TOKEN:-}
       BENCH_LOAD_MOCK_URL: http://gw-load-mock:9000
-      BENCH_GW_DECLARED: '{"layout": "single", "notes": "pacod-demo: every product on one machine"}'
+      BENCH_GW_DECLARED: '{"layout": "single", "notes": "pacod-stack: every product on one machine"}'
       BENCH_GW_CONSOLE_URL: ${GW_CONSOLE_ORIGIN}
       BENCH_KEK: ${BENCH_KEK}
       BENCH_AGENTS: local=http://gw-load-agent:8096

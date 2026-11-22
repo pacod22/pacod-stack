@@ -1,16 +1,16 @@
 # Adapts pacod-id's app file (../pacod-id/deploy/compose/docker-compose.yml) to the full stack:
-# the demo's realm (config/pacod-id.toml) with every product's clients, the demo's secrets
+# the stack's realm (config/pacod-id.toml) with every product's clients, the stack's secrets
 # instead of pacod-id's development .env, and no published ports (the edge serves the issuer).
 services:
   pacod-id:
     ports: !reset []
     env_file: !override
-      - ${DEMO_STATE}/env/id.container.env
+      - ${STACK_STATE}/env/id.container.env
     volumes: !override
-      - ${DEMO_HOME}/config/pacod-id.toml:/etc/pacod-id/pacod-id.toml:ro
+      - ${STACK_HOME}/config/pacod-id.toml:/etc/pacod-id/pacod-id.toml:ro
     environment:
       PID_TRUSTED_PROXIES: private_ranges
-      # pacod-id's app file keeps 0.0.0.0 for its port 26071, which the demo does not publish:
+      # pacod-id's app file keeps 0.0.0.0 for its port 26071, which the stack does not publish:
       # the internal listener listens on pacod-admin-net alone.
       PID_INTERNAL_LISTEN: pacod-id-internal:8071
     healthcheck:

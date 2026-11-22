@@ -1,12 +1,12 @@
 #!/bin/sh
 # Checks the machine before `make up`: Docker and Compose, memory and disk, the eight sibling
-# repositories (on the shared-network layout) and every file the demo mounts from them, that no
+# repositories (on the shared-network layout) and every file the stack mounts from them, that no
 # other pacod stack holds the shared container names, the admin password's length, the HTTPS
-# certificate and the demo's ports. Prints what it finds; exits 1 on a blocking problem.
+# certificate and the stack's ports. Prints what it finds; exits 1 on a blocking problem.
 set -eu
 cd "$(dirname "$0")/.."
 
-port=${DEMO_HTTP_PORT:-8800}
+port=${STACK_HTTP_PORT:-8800}
 fail=0
 ok() { printf '  ok    %s\n' "$1"; }
 warn() { printf '  warn  %s\n' "$1"; }
@@ -36,8 +36,8 @@ if [ "$mem" -lt 7500000000 ]; then
 else
 	ok "Docker memory about ${gib} GiB"
 fi
-case ",${DEMO_PROFILES:-}," in *,ingestion,*)
-	[ "$gib" -ge 16 ] || warn "DEMO_PROFILES has ingestion, whose service alone may use 7 GiB: with ${gib} GiB for Docker, expect containers to be killed (exit 137)" ;;
+case ",${STACK_PROFILES:-}," in *,ingestion,*)
+	[ "$gib" -ge 16 ] || warn "STACK_PROFILES has ingestion, whose service alone may use 7 GiB: with ${gib} GiB for Docker, expect containers to be killed (exit 137)" ;;
 esac
 
 free_gib=$(df -k . | awk 'NR==2 {print int($4 / 1048576)}')
@@ -49,7 +49,7 @@ fi
 
 for r in pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-broker pacod-aggregator; do
 	if [ ! -d "../$r" ]; then
-		bad "../$r is missing: the demo builds from the eight sibling checkouts"
+		bad "../$r is missing: the stack builds from the eight sibling checkouts"
 		continue
 	fi
 	if [ ! -d "../$r/platform" ]; then
@@ -69,8 +69,8 @@ for r in pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-bro
 	ok "../$r ($branch)"
 done
 
-# Every file and folder the demo mounts from a sibling checkout (platform.yml, overlays/). A
-# checkout older than the demo lacks some of them, and compose then makes an empty directory in
+# Every file and folder the stack mounts from a sibling checkout (platform.yml, overlays/). A
+# checkout older than the stack lacks some of them, and compose then makes an empty directory in
 # the place of each: the service reading it fails, and says so only in its own log (pacod-caddy:
 # "Could not import /etc/caddy/sites/ap-agents.caddy: is a directory").
 # What to do about a source the sibling lacks on disk, from what its git says: restore a file the
@@ -81,9 +81,9 @@ mount_fix() { # mount_fix REPO PATH-IN-REPO
 		echo "../$1 has it, but not on disk, so a pull will not bring it back: git -C ../$1 checkout -- $2"
 	elif at=$(git -C "../$1" log -1 --format=%h 2>/dev/null); then
 		branch=$(git -C "../$1" branch --show-current 2>/dev/null || true)
-		echo "../$1 (${branch:-detached} at $at) is older than the demo: git -C ../$1 pull; if that says up to date, git -C ../$1 status says why (another branch, local changes)"
+		echo "../$1 (${branch:-detached} at $at) is older than the stack: git -C ../$1 pull; if that says up to date, git -C ../$1 status says why (another branch, local changes)"
 	else
-		echo "../$1 is older than the demo (git -C ../$1 pull)"
+		echo "../$1 is older than the stack (git -C ../$1 pull)"
 	fi
 }
 mount_problems=0
@@ -107,37 +107,37 @@ for src in $(sed -n 's#^[[:space:]]*-[[:space:]]*\(\.\./pacod-[a-z-]*/[^:]*\):.*
 		fi ;;
 	esac
 done
-[ "$mount_problems" = 1 ] || ok "every file the demo mounts from the sibling checkouts is there"
+[ "$mount_problems" = 1 ] || ok "every file the stack mounts from the sibling checkouts is there"
 
 # The shared names (pacod-*) exist once per host: another pacod stack must be stopped first. The
-# demo's nightly reset runs outside its compose project (Makefile: scheduler).
+# stack's nightly reset runs outside its compose project (Makefile: scheduler).
 others=$(docker ps --format '{{.Names}} {{.Label "com.docker.compose.project"}}' |
-	awk '$2 != "pacod-demo" && $1 != "pacod-demo-reset" && ($1 ~ /^(pacod|gw|ap|cms|kb|bench|broker|agg|id)-/) {print $1 " (" $2 ")"}')
+	awk '$2 != "pacod-stack" && $1 != "pacod-stack-reset" && ($1 ~ /^(pacod|gw|ap|cms|kb|bench|broker|agg|id)-/) {print $1 " (" $2 ")"}')
 if [ -n "$others" ]; then
 	bad "other pacod containers are running; stop their stacks first: $(echo "$others" | tr '\n' ' ')"
 else
 	ok "no other pacod stack is running"
 fi
 
-# The admin's password (demo.local.env): pacod-id refuses a role holder's shorter than 12
+# The admin's password (stack.local.env): pacod-id refuses a role holder's shorter than 12
 # characters and stops at every start. Left empty, `make up` generates one of 24.
-pw=${DEMO_ADMIN_PASSWORD:-}
+pw=${STACK_ADMIN_PASSWORD:-}
 if [ -z "$pw" ]; then
 	ok "admin password: generated (make urls shows it)"
 elif [ "${#pw}" -lt 12 ]; then
-	bad "DEMO_ADMIN_PASSWORD has ${#pw} characters; pacod-id needs 12 or more (demo.local.env)"
+	bad "STACK_ADMIN_PASSWORD has ${#pw} characters; pacod-id needs 12 or more (stack.local.env)"
 else
 	ok "admin password: ${#pw} characters"
 fi
 
-# HTTPS: the certificate and key demo.env names, in certs/ (certs/README.md).
-cert=${DEMO_TLS_CERT:-}
-key=${DEMO_TLS_KEY:-}
+# HTTPS: the certificate and key stack.env names, in certs/ (certs/README.md).
+cert=${STACK_TLS_CERT:-}
+key=${STACK_TLS_KEY:-}
 ports="$port"
 if [ -n "$cert$key" ]; then
-	ports="$port ${DEMO_HTTPS_PORT:-443}"
+	ports="$port ${STACK_HTTPS_PORT:-443}"
 	if [ -z "$cert" ] || [ -z "$key" ]; then
-		bad "set both DEMO_TLS_CERT and DEMO_TLS_KEY in demo.env, or neither (plain HTTP)"
+		bad "set both STACK_TLS_CERT and STACK_TLS_KEY in stack.env, or neither (plain HTTP)"
 	elif [ ! -f "certs/$cert" ] || [ ! -f "certs/$key" ]; then
 		bad "certs/$cert and certs/$key must exist: the HTTPS certificate and its key (certs/README.md)"
 	elif ! grep -q -- '-----BEGIN CERTIFICATE-----' "certs/$cert" || ! grep -q -- '-----BEGIN .*PRIVATE KEY-----' "certs/$key"; then
@@ -147,17 +147,17 @@ if [ -n "$cert$key" ]; then
 	else
 		ok "certificate certs/$cert"
 	fi
-	# The one certificate serves every site: the stack's (*.DEMO_DOMAIN) and the websites'
-	# (*.DEMO_SITE_DOMAIN), those only with the CMS (DEMO_PRODUCTS: no other product brings it, so
+	# The one certificate serves every site: the stack's (*.STACK_DOMAIN) and the websites'
+	# (*.STACK_SITE_DOMAIN), those only with the CMS (STACK_PRODUCTS: no other product brings it, so
 	# it runs when the list is empty or names it or all).
 	cms_runs=false
-	for name in $(printf %s "${DEMO_PRODUCTS:-all}" | tr '[:upper:],' '[:lower:] '); do
+	for name in $(printf %s "${STACK_PRODUCTS:-all}" | tr '[:upper:],' '[:lower:] '); do
 		case ${name#pacod-} in all | cms) cms_runs=true ;; esac
 	done
 	if [ "$cms_runs" = true ]; then
-		hosts="${DEMO_STUDIO_SUBDOMAIN:-studio}.$DEMO_DOMAIN ${DEMO_CMS_SUBDOMAIN:-cms}.${DEMO_SITE_DOMAIN:-$DEMO_DOMAIN}"
+		hosts="${STACK_STUDIO_SUBDOMAIN:-studio}.$STACK_DOMAIN ${STACK_CMS_SUBDOMAIN:-cms}.${STACK_SITE_DOMAIN:-$STACK_DOMAIN}"
 	else
-		hosts="id.$DEMO_DOMAIN"
+		hosts="id.$STACK_DOMAIN"
 	fi
 	if [ -f "certs/$cert" ] && command -v openssl >/dev/null; then
 		for h in $hosts; do
@@ -168,10 +168,10 @@ if [ -n "$cert$key" ]; then
 fi
 
 for pt in $ports; do
-	if docker ps --format '{{.Names}} {{.Label "com.docker.compose.project"}}' | grep -q '^pacod-caddy pacod-demo$'; then
-		ok "port $pt is the demo's own"
+	if docker ps --format '{{.Names}} {{.Label "com.docker.compose.project"}}' | grep -q '^pacod-caddy pacod-stack$'; then
+		ok "port $pt is the stack's own"
 	elif (command -v lsof >/dev/null && lsof -nP -iTCP:"$pt" -sTCP:LISTEN >/dev/null 2>&1); then
-		bad "port $pt is in use; free it or change the port in demo.env"
+		bad "port $pt is in use; free it or change the port in stack.env"
 	else
 		ok "port $pt is free"
 	fi

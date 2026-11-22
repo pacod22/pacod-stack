@@ -1,25 +1,25 @@
 <!doctype html>
 {{- /* A Caddy template (config/Caddyfile): every address is made from the demo's domain (the
-	CMS's: its hosts, from demo.env's subdomains and DEMO_SITE_DOMAIN), scheme and port (no port
+	CMS's: its hosts, from stack.env's subdomains and STACK_SITE_DOMAIN), scheme and port (no port
 	when it is the scheme's default). */ -}}
-{{- $d := env "DEMO_DOMAIN" }}{{ $studio := env "CMS_STUDIO_HOST" }}{{ $cms := env "CMS_DEMO_HOST" }}{{ $minimal := env "CMS_MINIMAL_HOST" }}{{ $space := env "CMS_SPACE_HOST" }}{{ $s := env "DEMO_URL_SCHEME" }}{{ $p := "" }}{{ with env "DEMO_URL_PORT" }}{{ $p = printf ":%s" . }}{{ end }}
-{{- $email := env "DEMO_ADMIN_EMAIL" }}{{ $public := eq (env "DEMO_PUBLIC") "true" }}
-{{- /* The products that run (demo.env's DEMO_PRODUCTS, which always names id): only those are
+{{- $d := env "STACK_DOMAIN" }}{{ $studio := env "CMS_STUDIO_HOST" }}{{ $cms := env "CMS_DEMO_HOST" }}{{ $minimal := env "CMS_MINIMAL_HOST" }}{{ $space := env "CMS_SPACE_HOST" }}{{ $s := env "STACK_URL_SCHEME" }}{{ $p := "" }}{{ with env "STACK_URL_PORT" }}{{ $p = printf ":%s" . }}{{ end }}
+{{- $email := env "STACK_ADMIN_EMAIL" }}{{ $public := eq (env "STACK_PUBLIC") "true" }}
+{{- /* The products that run (stack.env's STACK_PRODUCTS, which always names id): only those are
 	shown, each tested as `contains ",gw," $on`; the flagships' section only with one of them. */ -}}
-{{- $on := printf ",%s," (env "DEMO_PRODUCTS" | default "id,gw,ap,cms,kb,bench,broker,agg") }}
+{{- $on := printf ",%s," (env "STACK_PRODUCTS" | default "id,gw,ap,cms,kb,bench,broker,agg") }}
 {{- $flagships := or (contains ",gw," $on) (contains ",cms," $on) (contains ",ap," $on) }}
 {{- /* The nightly reset (the Makefile's scheduler): on only with a time and a baseline. */ -}}
-{{- $reset := eq (env "DEMO_RESET") "true" }}{{ $resetAt := env "DEMO_RESET_TIME" }}{{ $resetTz := env "DEMO_RESET_TIMEZONE" }}
-{{- /* Google (demo.env): a GA4 measurement id (G-...) or a Tag Manager container (GTM-...), and the
+{{- $reset := eq (env "STACK_RESET") "true" }}{{ $resetAt := env "STACK_RESET_TIME" }}{{ $resetTz := env "STACK_RESET_TIMEZONE" }}
+{{- /* Google (stack.env): a GA4 measurement id (G-...) or a Tag Manager container (GTM-...), and the
 	Search Console verification. Written unescaped: scripts/render-env.sh accepts only Google's shapes. */ -}}
-{{- $gtag := env "DEMO_HOME_GOOGLE_TAG" }}{{ $gtm := hasPrefix "GTM-" $gtag }}
+{{- $gtag := env "STACK_HOME_GOOGLE_TAG" }}{{ $gtm := hasPrefix "GTM-" $gtag }}
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pacod demo · AI gateway, CMS and agent builder</title>
 <meta name="description" content="pacod, open source: a high-performance AI gateway, an AI-assisted CMS and an easy agent builder, working as one platform with one sign-in.">
-{{- with env "DEMO_HOME_GOOGLE_SITE_VERIFICATION" }}
+{{- with env "STACK_HOME_GOOGLE_SITE_VERIFICATION" }}
 <meta name="google-site-verification" content="{{.}}">
 {{- end }}
 {{- if $gtm }}
@@ -348,8 +348,8 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 	</div>
 </aside>
 <script>
-	// The next reset in the visitor's own time, and how long until it: DEMO_RESET_TIME is a wall
-	// clock time in DEMO_RESET_TIMEZONE. Without Intl's time zones the band keeps its plain text.
+	// The next reset in the visitor's own time, and how long until it: STACK_RESET_TIME is a wall
+	// clock time in STACK_RESET_TIMEZONE. Without Intl's time zones the band keeps its plain text.
 	(function () {
 		var box = document.getElementById("reset");
 		var at = box.dataset.at.split(":").map(Number), tz = box.dataset.tz;
@@ -390,7 +390,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 <main>
 	<div class="wrap intro">
 		<div>
-			<div class="eyebrow">pacod-demo · {{if $public}}{{$d}}{{else}}running on this machine{{end}}</div>
+			<div class="eyebrow">pacod-stack · {{if $public}}{{$d}}{{else}}running on this machine{{end}}</div>
 			<h1>An AI gateway, a CMS and an agent builder, working as one platform.</h1>
 			<p class="lead">
 				A high-performance AI gateway, a modern AI-assisted CMS and an agent builder that gives you
@@ -400,7 +400,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 			{{- if not $public}}
 			<div class="signin">
 				Sign in anywhere as <strong class="mono">{{if $email}}{{$email}}{{else}}admin@pacod.demo{{end}}</strong>.
-				The password is in <code>demo.local.env</code>, or shown by <code>make urls</code>. One sign-in covers every product.
+				The password is in <code>stack.local.env</code>, or shown by <code>make urls</code>. One sign-in covers every product.
 			</div>
 			{{- end}}
 		</div>
@@ -716,10 +716,10 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 					<span>The metrics behind the dashboards, for ad-hoc queries.{{if $public}} Asks for the admin's email and password.{{end}}</span>
 					<code>prometheus.{{$d}}{{$p}}</code>
 				</a>
-				<a class="tile" href="https://github.com/pacod22/pacod-demo">
-					<strong>pacod-demo</strong>
+				<a class="tile" href="https://github.com/pacod22/pacod-stack">
+					<strong>pacod-stack</strong>
 					<span>This setup: one configuration file, one <code style="display:inline;margin:0">make</code>.</span>
-					<code>github.com/pacod22/pacod-demo</code>
+					<code>github.com/pacod22/pacod-stack</code>
 				</a>
 			</div>
 		</div>
@@ -731,7 +731,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 			<p class="sub">Every person signs in through pacod-id; every model call goes through pacod-gw. The products on top never hold a provider's key.</p>
 			<img class="arch" src="pacod-architecture.svg" width="1280" height="740" loading="lazy"
 				alt="Architecture: people and services sign in through pacod-id, which provides identity and roles to pacod-ap, pacod-cms and pacod-kb; every LLM call from these products goes through pacod-gw to the LLM providers">
-			<pre class="cmds" style="margin-top:28px"><span class="c"># in pacod-demo/</span>
+			<pre class="cmds" style="margin-top:28px"><span class="c"># in pacod-stack/</span>
 make urls      <span class="c"># the addresses and the admin's password</span>
 make verify    <span class="c"># check that everything works together</span>
 make reset     <span class="c"># undo every change now{{if $reset}} (also every night at {{$resetAt}} {{$resetTz}}){{end}}</span>

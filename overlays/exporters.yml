@@ -4,7 +4,7 @@
 services:
   pacod-postgres-exporter:
     ports: !reset []
-  # The app's two only while pacod-ap runs (demo.env's DEMO_PRODUCTS: scripts/render-env.sh turns
+  # The app's two only while pacod-ap runs (stack.env's STACK_PRODUCTS: scripts/render-env.sh turns
   # the profile ap on): without its pgbouncer the first one exits, and restarts for ever.
   ap-pgbouncer-exporter:
     profiles: [ap]

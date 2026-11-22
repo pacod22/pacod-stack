@@ -9,7 +9,7 @@
 #   sh scripts/build.sh --missing        only images that are not here: make up, which never
 #                                        rebuilds an image it finds
 #
-# Only the products that run (demo.env's DEMO_PRODUCTS): the Makefile's COMPOSE.
+# Only the products that run (stack.env's STACK_PRODUCTS): the Makefile's COMPOSE.
 set -eu
 cd "$(dirname "$0")/.."
 

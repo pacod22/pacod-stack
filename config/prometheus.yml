@@ -11,7 +11,7 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
   external_labels:
-    monitor: pacod-demo
+    monitor: pacod-stack
 
 rule_files:
   - /etc/prometheus/rules/gw/*.yml

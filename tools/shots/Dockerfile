@@ -1,4 +1,4 @@
-# pacod-demo-shots: the home page's screenshots (make shots). Playwright's image brings the
+# pacod-stack-shots: the home page's screenshots (make shots). Playwright's image brings the
 # browsers; its Python package, of the same version, is installed here. The script is mounted.
 FROM mcr.microsoft.com/playwright/python:v1.63.0-noble
 

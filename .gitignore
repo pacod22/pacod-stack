@@ -1,9 +1,12 @@
 .state/
 __pycache__/
 
-# The machine's configuration, copied from demo.env.example (the committed template) by make.
+# The machine's configuration, copied from stack.env.example (the committed template) by make.
+stack.env
+# The machine's own values for stack.env: the admin's password, provider keys.
+stack.local.env
+# The same two under their names from before the rename to pacod-stack, until make migrate.
 demo.env
-# The machine's own values for demo.env: the admin's password, provider keys.
 demo.local.env
 # The HTTPS certificate and key (certs/README.md): never committed.
 certs/demo.pacod.io.crt

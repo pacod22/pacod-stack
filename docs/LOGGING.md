@@ -2,7 +2,7 @@
 
 All pacod repos (`pacod-id`, `pacod-gw`, `pacod-ap`, `pacod-cms`, `pacod-kb`, `pacod-benchmark`, `pacod-broker`, `pacod-aggregator`)
 log the same way, so one reader (a terminal, `docker compose logs`, or a log collector such as Loki or Elastic) handles
-every product without a parser per product. The full stack (`pacod-demo`) sets the level and
+every product without a parser per product. The full stack (`pacod-stack`) sets the level and
 format of all of them with two values (section 7).
 
 ## 1. Where logs go
@@ -171,15 +171,15 @@ the same block:
 Caddy's events keep Caddy's own keys (`ts`, `logger`, `msg`, `request`, ...): the edge is the one
 place the schema of section 4 does not apply.
 
-## 7. In the full stack (pacod-demo)
+## 7. In the full stack (pacod-stack)
 
-Two values in `demo.env` set every product (scripts/render-env.sh translates them into each
+Two values in `stack.env` set every product (scripts/render-env.sh translates them into each
 product's variables):
 
-- `DEMO_LOG_LEVEL`: `debug`, `info`, `warn` or `error` (default `info`).
-- `DEMO_LOG_FORMAT`: `text` or `json` (default `text`, for reading with `make logs`).
+- `STACK_LOG_LEVEL`: `debug`, `info`, `warn` or `error` (default `info`).
+- `STACK_LOG_FORMAT`: `text` or `json` (default `text`, for reading with `make logs`).
 
-`DEMO_LOG_DIR` sets where the products that write files write them (section 5). The demo's edge
+`STACK_LOG_DIR` sets where the products that write files write them (section 5). The stack's edge
 logs its own runtime messages and every site's requests in the same format, with the redaction of
 section 6.
 

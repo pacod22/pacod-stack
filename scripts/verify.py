@@ -1,9 +1,9 @@
-"""The full stack's checks on pacod-net (make verify, inside the pacod-demo-tools image).
+"""The full stack's checks on pacod-net (make verify, inside the pacod-stack-tools image).
 
 Each check prints PASS, WARN or FAIL with one line of detail; the exit status is the number of
 failures (capped at 1). Nothing secret is printed. The checks follow the products' own smoke
 tests (pacod-ap's scripts/smoke_local.sh and smoke_gateway_turn.sh, pacod-cms's
-scripts/smoke.sh, pacod-gw's mock provider), pointed at the demo's addresses.
+scripts/smoke.sh, pacod-gw's mock provider), pointed at the stack's addresses.
 """
 
 from __future__ import annotations
@@ -23,12 +23,12 @@ import gw_bootstrap as gw  # noqa: E402
 
 E = os.environ
 ISSUER = E["PACOD_ID_ISSUER"]
-# A demo published beyond this machine (render-env.sh): private sites, no dev tokens.
-PUBLIC = E.get("DEMO_PUBLIC") == "true"
-# The products that run (demo.env's DEMO_PRODUCTS, resolved by render-env.sh), by their overlays'
+# A stack published beyond this machine (render-env.sh): private sites, no dev tokens.
+PUBLIC = E.get("STACK_PUBLIC") == "true"
+# The products that run (stack.env's STACK_PRODUCTS, resolved by render-env.sh), by their overlays'
 # names; every one in an env file rendered before it. Only their checks run.
 ALL_PRODUCTS = ("gw", "ap", "cms", "kb", "bench", "broker", "agg")
-PRODUCTS = set(E.get("DEMO_PRODUCTS", ",".join(("id", *ALL_PRODUCTS))).split(","))
+PRODUCTS = set(E.get("STACK_PRODUCTS", ",".join(("id", *ALL_PRODUCTS))).split(","))
 fails = 0
 
 
@@ -130,7 +130,7 @@ def edge() -> None:
     if PUBLIC:
         # Published beyond this machine: the mail viewer, Prometheus and Grafana ask for the
         # admin's sign-in.
-        admin = base64.b64encode(f"{E['DEMO_ADMIN_EMAIL']}:{E['DEMO_ADMIN_PASSWORD']}".encode()).decode()
+        admin = base64.b64encode(f"{E['STACK_ADMIN_EMAIL']}:{E['STACK_ADMIN_PASSWORD']}".encode()).decode()
         for name, url in [("mail", E["MAIL_ORIGIN"] + "/"), ("prometheus", E["PROMETHEUS_ORIGIN"] + "/"),
                           ("grafana", E["GRAFANA_ORIGIN"] + "/api/health")]:
             check(f"{name} asks for a sign-in", url, want=(401,))
@@ -140,19 +140,19 @@ def edge() -> None:
         check("mail", E["MAIL_ORIGIN"] + "/", want=(200,))
     # The home page answers at the bare domain. On pacod-net that name is the edge's (an alias),
     # except `localhost`, which is every container's own: there, ask the edge with its Host.
-    if E["DEMO_DOMAIN"] == "localhost":
-        port = E["DEMO_HTTP_PORT"]
+    if E["STACK_DOMAIN"] == "localhost":
+        port = E["STACK_HTTP_PORT"]
         home, hdrs = f"http://pacod-caddy:{port}/", {"Host": f"localhost:{port}"}
     else:
-        home, hdrs = E["DEMO_ORIGIN"] + "/", {}
+        home, hdrs = E["STACK_ORIGIN"] + "/", {}
     # A rendered template names the studio (with the CMS, from the CMS's hosts) or pacod-id's
     # administration, which it always shows.
     rendered = E["CMS_STUDIO_ORIGIN"] + "/" if product_runs("cms") else ISSUER + "/admin"
     check("home page", home, headers=hdrs, contains=rendered)
     # Its files for crawlers and language models, templates like the page: the origin in them shows
     # they were rendered.
-    check("home robots.txt", home + "robots.txt", headers=hdrs, contains=f"Sitemap: {E['DEMO_ORIGIN']}/sitemap.xml")
-    check("home sitemap.xml", home + "sitemap.xml", headers=hdrs, contains=f"<loc>{E['DEMO_ORIGIN']}/</loc>")
+    check("home robots.txt", home + "robots.txt", headers=hdrs, contains=f"Sitemap: {E['STACK_ORIGIN']}/sitemap.xml")
+    check("home sitemap.xml", home + "sitemap.xml", headers=hdrs, contains=f"<loc>{E['STACK_ORIGIN']}/</loc>")
     check("home llms.txt", home + "llms.txt", headers=hdrs, contains=rendered)
 
 
@@ -199,7 +199,7 @@ def health() -> None:
         report(False, "prometheus targets", str(status))
         return
     targets = body["data"]["activeTargets"]
-    ingestion = "ingestion" in E.get("DEMO_PROFILES", "")
+    ingestion = "ingestion" in E.get("STACK_PROFILES", "")
     down = [t for t in targets if t["health"] != "up"]
     bridge = "broker" in Path("/state/profiles").read_text() if Path("/state/profiles").exists() else False
     job_products = {"pacod-gw-core": "gw", "api": "ap", "admin-api": "ap", "mcp-server": "ap", "embeddings": "ap",
@@ -212,8 +212,8 @@ def health() -> None:
     left_out = [p for p in ALL_PRODUCTS if not product_runs(p)]
     report(not hard, f"prometheus: {len(targets) - len(down)}/{len(targets)} targets up ({len(jobs)} jobs)",
            ", ".join(f"{t['labels']['job']}={t['lastError'][:60]}" for t in hard)
-           + ("" if ingestion else "  (the app's ingestion is off: DEMO_PROFILES)")
-           + (f"  (not running: {', '.join(left_out)}, DEMO_PRODUCTS)" if left_out else ""))
+           + ("" if ingestion else "  (the app's ingestion is off: STACK_PROFILES)")
+           + (f"  (not running: {', '.join(left_out)}, STACK_PRODUCTS)" if left_out else ""))
 
     # One monitoring stack for every product: the gateway's, the app's and the broker's rules and
     # dashboards.
@@ -285,7 +285,7 @@ def sso() -> None:
             flow = parse_qs(urlparse(to).query)["flow"][0]
             st, step, _ = follow("POST", f"{ISSUER}/ui-api/v1/flows/{flow}/password", idjar,
                                  headers={"Origin": ISSUER},
-                                 body={"email": E["DEMO_ADMIN_EMAIL"], "password": E["DEMO_ADMIN_PASSWORD"]})
+                                 body={"email": E["STACK_ADMIN_EMAIL"], "password": E["STACK_ADMIN_PASSWORD"]})
             to = urljoin(ISSUER, step.get("to", "")) if isinstance(step, dict) else ""
             signed_in_here = True
             report(st == 200 and bool(to), f"{name}: the admin signs in at pacod-id", str(st))
@@ -304,15 +304,15 @@ def sso() -> None:
 
     # pacod-id gives the admin PID_BOOTSTRAP_ADMIN_ROLES only when it creates the account; the
     # bootstrap gives an older account what it lacks (admin_roles in scripts/bootstrap.py), of the
-    # products that run (DEMO_ADMIN_ROLES).
-    roles = E.get("DEMO_ADMIN_ROLES")
+    # products that run (STACK_ADMIN_ROLES).
+    roles = E.get("STACK_ADMIN_ROLES")
     if roles is None:
         roles = gw.read_env(Path("/state/env/id.env")).get("PID_BOOTSTRAP_ADMIN_ROLES", "")
     if not idjar.cookies:
         if any(product_runs(p) for p, *_ in products):
             report(False, "the admin's roles", "no sign-in at pacod-id to read them with (above)")
         else:
-            report(None, "the admin's roles", "not tested: no product runs to sign in to (DEMO_PRODUCTS)")
+            report(None, "the admin's roles", "not tested: no product runs to sign in to (STACK_PRODUCTS)")
         return
     status, body, _ = follow("GET", f"{ISSUER}/ui-api/v1/admin/bindings", idjar)
     bindings = body.get("bindings", []) if isinstance(body, dict) else []
@@ -335,7 +335,7 @@ def gateway() -> None:
     if not keys and product_runs("agg"):
         keys = [("pacod-aggregator", "AGG_GW_KEY")]
     if not keys:
-        report(None, "the products' keys", "not tested: no product that calls the gateway runs (DEMO_PRODUCTS)")
+        report(None, "the products' keys", "not tested: no product that calls the gateway runs (STACK_PRODUCTS)")
     for product, var in keys:
         key = creds.get(var)
         if not key:
@@ -379,14 +379,14 @@ def cms_stored_key(creds: dict[str, str]) -> None:
     held = ({f: v.get("model") for f, v in body.get("features", {}).items()}
             if status == 200 and isinstance(body, dict) else {})
     differ = [f"{f} {held.get(f)} not {m}" for f, m in wanted.items() if m and held.get(f) != m]
-    report(status == 200 and not differ, "pacod-cms: the studio uses demo.env's models",
+    report(status == 200 and not differ, "pacod-cms: the studio uses stack.env's models",
            f"{status}, " + ("; ".join(differ) + ": make bootstrap" if differ else
                             ", ".join(f"{f} {m}" for f, m in held.items())))
 
 
 def response_cache(product: str, key: str | None, model: str) -> None:
     """The response cache (pacod-gw's docs/plugin-concept.md, section 15), off in a gateway by
-    default but on in the demo (overlays/gw.yml): the same call at temperature 0 twice, with the
+    default but on in the stack (overlays/gw.yml): the same call at temperature 0 twice, with the
     key of `product`; the second is answered from gw-valkey, without the provider. Switched off in
     the console, the call reaches the provider and is not kept."""
     if not key:
@@ -404,7 +404,7 @@ def response_cache(product: str, key: str | None, model: str) -> None:
         if status == 200 and not result:
             attempts = hdrs.get("x-gw-attempts") if hdrs else None
             report(None if attempts != "0" else False,
-                   "response cache: off (the demo starts it on: switched off in the console?)",
+                   "response cache: off (the stack starts it on: switched off in the console?)",
                    f"{status}, no x-gw-cache, {attempts} attempts")
             return
         if status != 200 or result != "miss":
@@ -464,7 +464,7 @@ def tools() -> None:
         report(False, "the tools key", "TOOLS_GW_KEY is not in .state/bootstrap.env (make bootstrap)")
     else:
         status, body, hdrs = mcp(key, "initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
-                                                     "clientInfo": {"name": "pacod-demo verify", "version": "1"}})
+                                                     "clientInfo": {"name": "pacod-stack verify", "version": "1"}})
         server = result_of(body).get("serverInfo", {}).get("name")
         session = hdrs.get("Mcp-Session-Id") if hdrs else None
         report(status == 200 and server == "pacod-gw" and not session,
@@ -552,7 +552,7 @@ def tools() -> None:
 def app() -> None:
     section("app (pacod-ap: a chat turn through the gateway)")
     if PUBLIC:
-        report(None, "skipped: the turn signs in with a dev token, and a public demo has none")
+        report(None, "skipped: the turn signs in with a dev token, and a public stack has none")
         return
     classifier = json.dumps({"is_relevant": True, "confidence": 0.95, "detected_language": "en",
                              "reason": "a pricing question", "needs_clarification": False, "follow_ups": []})
@@ -577,7 +577,7 @@ def kb() -> None:
     section("knowledge base (pacod-kb: shared Qdrant, embeddings and PostgreSQL)")
     key = {"X-API-Key": E["PIPELINE_API_SECRET"]}
     marker = f"zebrafinch{uuid.uuid4().hex[:6]}"
-    doc = (f"# Demo note {marker}\n\nThe pacod demo stores this note to check that ingestion, the shared "
+    doc = (f"# Demo note {marker}\n\nThe pacod stack stores this note to check that ingestion, the shared "
            f"embeddings service and the shared vector store work together. Codeword: {marker}.\n")
     boundary = uuid.uuid4().hex
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{marker}.md\"\r\n"
@@ -695,14 +695,14 @@ def broker_ap(made: dict[str, str]) -> None:
     # connection" (the broker answers, and takes pacod-ap's token).
     if PUBLIC:
         report(None, "pacod-ap's connection to the broker",
-               "skipped: the test signs in with a dev token, and a public demo has none")
+               "skipped: the test signs in with a dev token, and a public stack has none")
     else:
         status, body, _ = http("POST", "http://ap-admin-api:8000/api/v1/broker/config/test",
                                headers={"Authorization": "Bearer dev-token-test_user"})
         ok = status == 200 and isinstance(body, dict) and body.get("reachable") and body.get("accepted")
         report(bool(ok), "pacod-ap reaches the broker, which takes its token",
                f"as {body.get('client')}, token from the {body.get('token')}" if ok else f"{status} {gw.short(body)}")
-    # The starter agent, offered as demo.env's AP_BROKER_OFFER says (scripts/broker-offer.sh), is
+    # The starter agent, offered as stack.env's AP_BROKER_OFFER says (scripts/broker-offer.sh), is
     # on the broker: ap-admin-api announces it within a minute of the offer.
     offer, token = E.get("AP_BROKER_OFFER", ""), made.get("BROKER_AP_TOKEN")
     if not offer:
@@ -728,7 +728,7 @@ def broker_ap(made: dict[str, str]) -> None:
                f"{status}: not announced within 90 s (ap-admin-api's broker_announce_failed, make bootstrap)")
         if found:
             seen = (resource.get("access") or {}).get("visibility")
-            report(seen == offer, "offered as demo.env says", f"{seen} (AP_BROKER_OFFER={offer})")
+            report(seen == offer, "offered as stack.env says", f"{seen} (AP_BROKER_OFFER={offer})")
     # The agents' site answers, and only with a token.
     status, _, _ = http("POST", E["AP_AGENTS_ORIGIN"] + "/mcp", body={"jsonrpc": "2.0", "id": 1, "method": "ping"})
     report(status == 401, "the agents' MCP (agents.) refuses a call without a token", str(status))
@@ -780,7 +780,7 @@ def aggregator() -> None:
         report(read, "the gateway's sync reads the aggregator's catalogue",
                str(run.get("message")) if run else "no run finished in two minutes")
         # A sync that matches no model reads a full catalogue just the same, so reading proves
-        # nothing about the data. The catalogue's lists come from the internet and the demo runs
+        # nothing about the data. The catalogue's lists come from the internet and the stack runs
         # offline: an empty one is a warning. With models in it, a sync that took none is a failure.
         counts = ((run or {}).get("result") or {}).get("counts") or {}
         name = "the gateway's models take data from the catalogue"
@@ -799,7 +799,7 @@ def main() -> None:
     only = sys.argv[1:] or [name for name, product in SECTIONS.items() if product_runs(product)]
     left_out = [p for p in ALL_PRODUCTS if not product_runs(p)]
     if left_out:
-        print(f"\nthe products that run: {', '.join(p for p in ('id', *ALL_PRODUCTS) if product_runs(p))} (DEMO_PRODUCTS);"
+        print(f"\nthe products that run: {', '.join(p for p in ('id', *ALL_PRODUCTS) if product_runs(p))} (STACK_PRODUCTS);"
               f" not checked: {', '.join(left_out)}", flush=True)
     for name in only:
         globals()[name]()

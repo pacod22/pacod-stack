@@ -11,7 +11,7 @@
 #   pacod-aggregator docs/integration.md                 pacod-agg-ui, pacod-agg-service
 #
 # ${NAME} is filled in from pacod-id's environment (.state/env/id.env, made by
-# scripts/render-env.sh from demo.env); secrets come from the variable each `secret_env` names.
+# scripts/render-env.sh from stack.env); secrets come from the variable each `secret_env` names.
 
 [[realm]]
 name = "pacod"
@@ -21,7 +21,7 @@ brand = "gateway"
 locales = ["en", "bg", "de", "ru"]
 default_locale = "en"
 mail_locales = ["en", "bg"]
-# Accounts come from the bootstrap admin and by invitation; nobody signs up on a demo.
+# Accounts come from the bootstrap admin and by invitation; nobody signs up on a stack.
 self_signup = false
 terms_url = "${AP_ORIGIN}/terms"
 terms_version = "2026-10-16"
@@ -83,7 +83,7 @@ kind = "service"
 secret_env = "TESTER_ID_CLIENT_SECRET"
 audience = "pacod-gw"
 
-# The demo's bootstrap (scripts/bootstrap.py, through pacod-ap's gw_bootstrap.py) signs in by the
+# The stack's bootstrap (scripts/bootstrap.py, through pacod-ap's gw_bootstrap.py) signs in by the
 # code flow without a browser to mint the gateway's admin token; nothing listens at its redirect.
 [[client]]
 id = "gw-smoke"

@@ -1,12 +1,12 @@
-"""The home page's screenshots (make shots, inside the pacod-demo-shots image, on pacod-net).
+"""The home page's screenshots (make shots, inside the pacod-stack-shots image, on pacod-net).
 
-Signs in once through pacod-id as the demo's administrator, then visits each product, whose own
+Signs in once through pacod-id as the stack's administrator, then visits each product, whose own
 sign-in completes against that session, and writes home/screenshots/<name>.png: the viewport only,
 light mode. Pages that show secrets (gateway keys, provider settings, mails with their links) are
 left out on purpose: the screenshots are committed. The password is never printed.
 
 Chromium resolves every *.localhost name to its own loopback, whatever Docker's DNS says, and a
-public domain to wherever its DNS points: the resolver rule sends the demo's names to the edge
+public domain to wherever its DNS points: the resolver rule sends the stack's names to the edge
 (pacod-caddy) on pacod-net, and the pages keep their real host names, the ones the products'
 sign-in redirects are registered for.
 """
@@ -21,8 +21,8 @@ from playwright.sync_api import Page, sync_playwright
 
 E = os.environ
 OUT = Path("/work/home/screenshots")
-DOMAIN = E["DEMO_DOMAIN"]
-SITE_DOMAIN = E["DEMO_SITE_DOMAIN"]
+DOMAIN = E["STACK_DOMAIN"]
+SITE_DOMAIN = E["STACK_SITE_DOMAIN"]
 
 # (product, file name, address): what the home page shows for each product.
 SHOTS = [
@@ -38,8 +38,8 @@ SHOTS = [
     ("broker", "broker", E["BROKER_ORIGIN"] + "/catalogue"),
     ("agg", "aggregator", E["AGG_CONSOLE_URL"] + "/catalogue"),
 ]
-# Only of the products that run (demo.env's DEMO_PRODUCTS); the others' screenshots stay as they are.
-PRODUCTS = set(E.get("DEMO_PRODUCTS", "id,gw,ap,cms,kb,bench,broker,agg").split(","))
+# Only of the products that run (stack.env's STACK_PRODUCTS); the others' screenshots stay as they are.
+PRODUCTS = set(E.get("STACK_PRODUCTS", "id,gw,ap,cms,kb,bench,broker,agg").split(","))
 
 
 def settle(page: Page) -> None:
@@ -47,10 +47,10 @@ def settle(page: Page) -> None:
 
 
 def sign_in(page: Page) -> None:
-    password = E.get("DEMO_ADMIN_PASSWORD") or E["DEMO_ADMIN_PASSWORD_GENERATED"]
+    password = E.get("STACK_ADMIN_PASSWORD") or E["STACK_ADMIN_PASSWORD_GENERATED"]
     page.goto(E["PACOD_ID_ISSUER"] + "/admin")
     settle(page)
-    page.fill("input[name=email]", E["DEMO_ADMIN_EMAIL"])
+    page.fill("input[name=email]", E["STACK_ADMIN_EMAIL"])
     page.fill("input[name=password]", password)
     page.get_by_role("button", name="Sign in").click()
     try:
@@ -89,7 +89,7 @@ def main() -> None:
         sign_in(page)
         for product, name, url in SHOTS:
             if product not in PRODUCTS:
-                print(f"  {name:14} kept: {product} does not run (DEMO_PRODUCTS)", flush=True)
+                print(f"  {name:14} kept: {product} does not run (STACK_PRODUCTS)", flush=True)
                 continue
             visit(page, url)
             if "/login" in page.url:

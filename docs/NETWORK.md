@@ -2,7 +2,7 @@
 
 All pacod repos (`pacod-id`, `pacod-gw`, `pacod-ap`, `pacod-cms`, `pacod-kb`, `pacod-benchmark`, `pacod-broker`, `pacod-aggregator`)
 follow this convention, so their compose files can run on their own or be put together into one full stack
-(`pacod-demo`) without editing them.
+(`pacod-stack`) without editing them.
 
 ## 1. Two networks: `pacod-net` and `pacod-admin-net`
 
@@ -166,7 +166,7 @@ root. Its standalone copies consume them, and so does the full stack: nothing is
 - Site blocks only, no global options block (an imported file cannot have one).
 - Addresses come from environment placeholders with the standalone value as default, e.g.
   `{$KB_SITE::8080}` or `{$AP_SITE:http://localhost:8080}`. The full stack sets them to
-  `https://<host>.<domain>` (a certificate in pacod-demo's certs/) or
+  `https://<host>.<domain>` (a certificate in pacod-stack's certs/) or
   `http://<host>.<domain>:<port>`; the full stack's Caddyfile loads the one certificate, and every
   site whose name it covers is served with it.
 - Upstreams are the service names (`pacod-id:8070`, `cms-studio:7443`, ...).
@@ -177,7 +177,7 @@ root. Its standalone copies consume them, and so does the full stack: nothing is
 |---|---|
 | pacod-id | `ID_SITE` |
 | pacod-gw | `GW_CONSOLE_SITE`, `GW_API_SITE` |
-| pacod-ap | `AP_SITE`; `AP_AGENT_API_SITE` (its agents' API, `ap-agents.caddy`, mounted by pacod-demo) |
+| pacod-ap | `AP_SITE`; `AP_AGENT_API_SITE` (its agents' API, `ap-agents.caddy`, mounted by pacod-stack) |
 | pacod-cms | `CMS_STUDIO_SITE`, `CMS_PUBLIC_SITE` (catch-all) |
 | pacod-kb | `KB_SITE` |
 | pacod-benchmark | `BENCH_SITE` |

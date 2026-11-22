@@ -1,7 +1,7 @@
 #!/bin/sh
-# Generates the demo's secrets into .state/secrets.env: every value that is missing, once.
+# Generates the stack's secrets into .state/secrets.env: every value that is missing, once.
 # Existing values are never changed, because the databases and pacod-id's sealed keys depend on
-# them. Values are never printed. Run by `make up` inside the pacod-demo-tools image (openssl).
+# them. Values are never printed. Run by `make up` inside the pacod-stack-tools image (openssl).
 #
 # Lengths follow the strictest consumer: pacod-gw's preflight (deploy/scripts/preflight.sh)
 # wants base64 keys of 32 bytes, peppers and tokens of 16+ characters, client and session
@@ -96,8 +96,8 @@ need METRICS_VISITOR_SALT hex 24
 need PIPELINE_API_SECRET hex 32
 need UI_SESSION_SECRET hex 32
 
-# The first administrator's password, when demo.env leaves DEMO_ADMIN_PASSWORD empty.
-need DEMO_ADMIN_PASSWORD_GENERATED alnum 24
+# The first administrator's password, when stack.env leaves STACK_ADMIN_PASSWORD empty.
+need STACK_ADMIN_PASSWORD_GENERATED alnum 24
 
 if [ "$added" -gt 0 ]; then
 	echo "secrets: generated $added value(s) in $out"

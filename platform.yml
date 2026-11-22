@@ -1,10 +1,10 @@
 # The shared layer of the full stack: one of each component that more than one product uses
-# (pacod-demo/docs/NETWORK.md). Nothing here is written from scratch: every service `extends` the
+# (pacod-stack/docs/NETWORK.md). Nothing here is written from scratch: every service `extends` the
 # definition a repository already ships in its standalone file (image, health check, limits,
 # settings), and this file changes only what one shared instance needs to differ in:
 #
 #   - no depends_on, profiles or ports of the standalone stack (only pacod-caddy publishes, the
-#     demo's one port);
+#     stack's one port);
 #   - the configuration each product contributes from its platform/ directory, mounted together:
 #     every product's Caddy site blocks, database script, scrape jobs, rules and dashboards.
 #
@@ -75,23 +75,23 @@ services:
       service: pacod-caddy
     depends_on: !reset {}
     ports: !override
-      - "${DEMO_BIND}:${DEMO_HTTP_PORT}:${DEMO_HTTP_PORT}"
-      - "${DEMO_BIND}:${DEMO_HTTPS_PORT}:${DEMO_HTTPS_PORT}"
-      - "${DEMO_BIND}:${DEMO_HTTPS_PORT}:${DEMO_HTTPS_PORT}/udp"
+      - "${STACK_BIND}:${STACK_HTTP_PORT}:${STACK_HTTP_PORT}"
+      - "${STACK_BIND}:${STACK_HTTPS_PORT}:${STACK_HTTPS_PORT}"
+      - "${STACK_BIND}:${STACK_HTTPS_PORT}:${STACK_HTTPS_PORT}/udp"
     environment: !override
-      DEMO_DOMAIN: ${DEMO_DOMAIN}
-      DEMO_SITE_DOMAIN: ${DEMO_SITE_DOMAIN}
-      DEMO_HTTP_PORT: ${DEMO_HTTP_PORT}
-      DEMO_HTTPS_PORT: ${DEMO_HTTPS_PORT}
-      DEMO_PUBLIC: ${DEMO_PUBLIC}
-      DEMO_URL_SCHEME: ${DEMO_URL_SCHEME}
-      DEMO_URL_PORT: ${DEMO_URL_PORT}
-      DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL}
-      DEMO_ADMIN_PASSWORD_HASH: ${DEMO_ADMIN_PASSWORD_HASH}
-      DEMO_AUTO_HTTPS: ${DEMO_AUTO_HTTPS}
-      DEMO_TLS: ${DEMO_TLS}
-      DEMO_PRIVATE: ${DEMO_PRIVATE}
-      DEMO_HOME_SITE: ${DEMO_HOME_SITE}
+      STACK_DOMAIN: ${STACK_DOMAIN}
+      STACK_SITE_DOMAIN: ${STACK_SITE_DOMAIN}
+      STACK_HTTP_PORT: ${STACK_HTTP_PORT}
+      STACK_HTTPS_PORT: ${STACK_HTTPS_PORT}
+      STACK_PUBLIC: ${STACK_PUBLIC}
+      STACK_URL_SCHEME: ${STACK_URL_SCHEME}
+      STACK_URL_PORT: ${STACK_URL_PORT}
+      STACK_ADMIN_EMAIL: ${STACK_ADMIN_EMAIL}
+      STACK_ADMIN_PASSWORD_HASH: ${STACK_ADMIN_PASSWORD_HASH}
+      STACK_AUTO_HTTPS: ${STACK_AUTO_HTTPS}
+      STACK_TLS: ${STACK_TLS}
+      STACK_PRIVATE: ${STACK_PRIVATE}
+      STACK_HOME_SITE: ${STACK_HOME_SITE}
       GRAFANA_SITE: ${GRAFANA_SITE}
       MAIL_SITE: ${MAIL_SITE}
       PROMETHEUS_SITE: ${PROMETHEUS_SITE}
@@ -102,10 +102,10 @@ services:
       GW_API_SITE: ${GW_API_SITE}
       GW_SITE_TLS: ""
       PGW_HSTS: max-age=0
-      PGW_ADMIN_ALLOW_CIDRS: ${DEMO_ADMIN_ALLOW_CIDRS}
+      PGW_ADMIN_ALLOW_CIDRS: ${STACK_ADMIN_ALLOW_CIDRS}
       CMS_STUDIO_SITE: ${CMS_STUDIO_SITE}
       CMS_PUBLIC_SITE: ${CMS_PUBLIC_SITE}
-      # The home page's links to the studio and the three demo websites (their subdomains are demo.env's).
+      # The home page's links to the studio and the three demo websites (their subdomains are stack.env's).
       CMS_STUDIO_HOST: ${CMS_STUDIO_HOST}
       CMS_DEMO_HOST: ${CMS_DEMO_HOST}
       CMS_MINIMAL_HOST: ${CMS_MINIMAL_HOST}
@@ -116,20 +116,20 @@ services:
       BROKER_API_SITE: ${BROKER_API_SITE}
       AGG_SITE: ${AGG_SITE}
       AGG_API_SITE: ${AGG_API_SITE}
-      # The products the home page shows: those that run (demo.env's DEMO_PRODUCTS).
-      DEMO_PRODUCTS: ${DEMO_PRODUCTS}
+      # The products the home page shows: those that run (stack.env's STACK_PRODUCTS).
+      STACK_PRODUCTS: ${STACK_PRODUCTS}
       # The home page's notice of the nightly reset (the Makefile's scheduler).
-      DEMO_RESET: ${DEMO_RESET}
-      DEMO_RESET_TIME: ${DEMO_RESET_TIME}
-      DEMO_RESET_TIMEZONE: ${DEMO_RESET_TIMEZONE}
-      # The home page's Google Search Console verification and analytics tag (demo.env).
-      DEMO_HOME_GOOGLE_TAG: ${DEMO_HOME_GOOGLE_TAG}
-      DEMO_HOME_GOOGLE_SITE_VERIFICATION: ${DEMO_HOME_GOOGLE_SITE_VERIFICATION}
-      # The request logs (docs/LOGGING.md): the demo's own sites and pacod-ap's (AP_SITE_OPTIONS
-      # imports config/Caddyfile's demo_access_log), and each product fragment's format.
+      STACK_RESET: ${STACK_RESET}
+      STACK_RESET_TIME: ${STACK_RESET_TIME}
+      STACK_RESET_TIMEZONE: ${STACK_RESET_TIMEZONE}
+      # The home page's Google Search Console verification and analytics tag (stack.env).
+      STACK_HOME_GOOGLE_TAG: ${STACK_HOME_GOOGLE_TAG}
+      STACK_HOME_GOOGLE_SITE_VERIFICATION: ${STACK_HOME_GOOGLE_SITE_VERIFICATION}
+      # The request logs (docs/LOGGING.md): the stack's own sites and pacod-ap's (AP_SITE_OPTIONS
+      # imports config/Caddyfile's stack_access_log), and each product fragment's format.
       AP_SITE_OPTIONS: ${AP_SITE_OPTIONS}
       AP_AGENT_API_SITE_OPTIONS: ${AP_AGENT_API_SITE_OPTIONS}
-      DEMO_CADDY_LOG_FORMAT: ${DEMO_CADDY_LOG_FORMAT}
+      STACK_CADDY_LOG_FORMAT: ${STACK_CADDY_LOG_FORMAT}
       ID_CADDY_LOG_FORMAT: ${ID_CADDY_LOG_FORMAT}
       PGW_CADDY_LOG_FORMAT: ${PGW_CADDY_LOG_FORMAT}
       CMS_CADDY_LOG_FORMAT: ${CMS_CADDY_LOG_FORMAT}
@@ -150,7 +150,7 @@ services:
       - ../pacod-broker/platform/caddy/broker.caddy:/etc/caddy/sites/broker.caddy:ro
       - ../pacod-aggregator/platform/caddy/agg.caddy:/etc/caddy/sites/agg.caddy:ro
       - ./home:/srv/home:ro
-      # The certificate and key that demo.env names (DEMO_TLS_CERT, DEMO_TLS_KEY).
+      # The certificate and key that stack.env names (STACK_TLS_CERT, STACK_TLS_KEY).
       - ./certs:/etc/caddy/tls:ro
       - pacod-caddy-data:/data
       - pacod-caddy-config:/config
@@ -159,25 +159,25 @@ services:
     networks: !override
       pacod-net:
         aliases:
-          - ${DEMO_DOMAIN}
-          - id.${DEMO_DOMAIN}
-          - app.${DEMO_DOMAIN}
-          - console.${DEMO_DOMAIN}
-          - gw.${DEMO_DOMAIN}
+          - ${STACK_DOMAIN}
+          - id.${STACK_DOMAIN}
+          - app.${STACK_DOMAIN}
+          - console.${STACK_DOMAIN}
+          - gw.${STACK_DOMAIN}
           - ${CMS_STUDIO_HOST}
           - ${CMS_DEMO_HOST}
           - ${CMS_MINIMAL_HOST}
           - ${CMS_SPACE_HOST}
-          - kb.${DEMO_DOMAIN}
-          - bench.${DEMO_DOMAIN}
-          - broker.${DEMO_DOMAIN}
-          - broker-api.${DEMO_DOMAIN}
-          - agg.${DEMO_DOMAIN}
-          - agg-api.${DEMO_DOMAIN}
-          - agents.${DEMO_DOMAIN}
-          - grafana.${DEMO_DOMAIN}
-          - mail.${DEMO_DOMAIN}
-          - prometheus.${DEMO_DOMAIN}
+          - kb.${STACK_DOMAIN}
+          - bench.${STACK_DOMAIN}
+          - broker.${STACK_DOMAIN}
+          - broker-api.${STACK_DOMAIN}
+          - agg.${STACK_DOMAIN}
+          - agg-api.${STACK_DOMAIN}
+          - agents.${STACK_DOMAIN}
+          - grafana.${STACK_DOMAIN}
+          - mail.${STACK_DOMAIN}
+          - prometheus.${STACK_DOMAIN}
 
   # ---- Monitoring: one Prometheus, Alertmanager, Grafana and trace collector ------------------------
   pacod-otel:
@@ -228,7 +228,7 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GF_SERVER_ROOT_URL: ${GRAFANA_ORIGIN}/
       GF_SERVER_SERVE_FROM_SUB_PATH: "false"
-      # Anyone who reaches the demo may look; changing needs the admin (GRAFANA_ADMIN_PASSWORD).
+      # Anyone who reaches the stack may look; changing needs the admin (GRAFANA_ADMIN_PASSWORD).
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/gw/overview.json
@@ -236,7 +236,7 @@ services:
       - ../pacod-gw/deploy/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ../pacod-gw/deploy/grafana/provisioning/alerting:/etc/grafana/provisioning/alerting:ro
       - ../pacod-gw/deploy/grafana/provisioning/plugins:/etc/grafana/provisioning/plugins:ro
-      - ./config/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/demo.yml:ro
+      - ./config/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/stack.yml:ro
       - ../pacod-gw/deploy/grafana/dashboards:/etc/grafana/dashboards/gw:ro
       - ../pacod-ap/monitoring/grafana/dashboards:/etc/grafana/dashboards/ap:ro
       - ../pacod-broker/deploy/grafana/dashboards:/etc/grafana/dashboards/broker:ro

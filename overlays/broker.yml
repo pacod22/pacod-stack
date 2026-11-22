@@ -1,6 +1,6 @@
 # Adapts pacod-broker's app file (../pacod-broker/deploy/docker-compose.yml) to the full stack:
 # the broker and its console sign in through the shared pacod-id (BROKER_AUTH=oidc), take the
-# demo's secrets and log level, and publish no ports (the edge serves the API and the console).
+# stack's secrets and log level, and publish no ports (the edge serves the API and the console).
 #
 # The admin API stays on pacod-admin-net under the alias pacod-broker-admin (docs/NETWORK.md):
 # the console and pacod-gw's core reach it there, nothing else does.
@@ -8,8 +8,8 @@ services:
   pacod-broker:
     ports: !reset []
     environment:
-      RUST_LOG: ${DEMO_LOG_LEVEL}
-      BROKER_LOG_FORMAT: ${DEMO_LOG_FORMAT}
+      RUST_LOG: ${STACK_LOG_LEVEL}
+      BROKER_LOG_FORMAT: ${STACK_LOG_FORMAT}
       BROKER_AUTH: oidc
       BROKER_ID_ISSUER: ${PACOD_ID_ISSUER}
       BROKER_ID_CLIENT_ID: pacod-broker-service

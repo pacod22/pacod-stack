@@ -1,7 +1,7 @@
 # Adapts pacod-ap's app file and its laptop overlay (../pacod-ap/pacod-api/docker-compose.yml,
-# docker-compose.local.yml: CPU-only torch) to the full stack: the demo's container settings
+# docker-compose.local.yml: CPU-only torch) to the full stack: the stack's container settings
 # (.state/env/ap.container.env, built from the app's own .env.example) instead of the checkout's
-# .env, the log files in demo.env's DEMO_LOG_DIR (<dir>/ap/<service>, where production has
+# .env, the log files in stack.env's STACK_LOG_DIR (<dir>/ap/<service>, where production has
 # /data/logs/<service>) instead of the laptop overlay's volumes, the shared embeddings service on
 # the shared model cache, and no published ports (the edge serves the app).
 #
@@ -10,44 +10,44 @@
 services:
   ap-api:
     env_file: !override
-      - ${DEMO_STATE}/env/ap.container.env
+      - ${STACK_STATE}/env/ap.container.env
     volumes:
-      - ${DEMO_LOG_DIR}/ap/api:/srv/logs
+      - ${STACK_LOG_DIR}/ap/api:/srv/logs
     ports: !reset []
   ap-admin-api:
     env_file: !override
-      - ${DEMO_STATE}/env/ap.container.env
+      - ${STACK_STATE}/env/ap.container.env
     volumes:
-      - ${DEMO_LOG_DIR}/ap/admin-api:/srv/logs
+      - ${STACK_LOG_DIR}/ap/admin-api:/srv/logs
     ports: !reset []
   ap-ingestion:
     env_file: !override
-      - ${DEMO_STATE}/env/ap.container.env
+      - ${STACK_STATE}/env/ap.container.env
     volumes:
-      - ${DEMO_LOG_DIR}/ap/ingestion:/srv/logs
+      - ${STACK_LOG_DIR}/ap/ingestion:/srv/logs
   ap-ingestion-cpu:
     env_file: !override
-      - ${DEMO_STATE}/env/ap.container.env
+      - ${STACK_STATE}/env/ap.container.env
     volumes:
-      - ${DEMO_LOG_DIR}/ap/ingestion-cpu:/srv/logs
+      - ${STACK_LOG_DIR}/ap/ingestion-cpu:/srv/logs
   ap-improvement-loop:
     env_file: !override
-      - ${DEMO_STATE}/env/ap.container.env
+      - ${STACK_STATE}/env/ap.container.env
     volumes:
-      - ${DEMO_LOG_DIR}/ap/improvement-loop:/srv/logs
+      - ${STACK_LOG_DIR}/ap/improvement-loop:/srv/logs
   ap-improvement-loop-worker:
     env_file: !override
-      - ${DEMO_STATE}/env/ap.container.env
+      - ${STACK_STATE}/env/ap.container.env
     volumes:
-      - ${DEMO_LOG_DIR}/ap/improvement-loop-worker:/srv/logs
+      - ${STACK_LOG_DIR}/ap/improvement-loop-worker:/srv/logs
   ap-newsletter-worker:
     env_file: !override
-      - ${DEMO_STATE}/env/ap.container.env
+      - ${STACK_STATE}/env/ap.container.env
     volumes:
-      - ${DEMO_LOG_DIR}/ap/newsletter-worker:/srv/logs
+      - ${STACK_LOG_DIR}/ap/newsletter-worker:/srv/logs
   ap-mcp:
     env_file: !override
-      - ${DEMO_STATE}/env/ap.container.env
+      - ${STACK_STATE}/env/ap.container.env
   ap-adminer:
     ports: !reset []
 

@@ -1,13 +1,21 @@
 # Adapts pacod-id's app file (../pacod-id/deploy/compose/docker-compose.yml) to the full stack:
-# the stack's realm (config/pacod-id.toml) with every product's clients, the stack's secrets
-# instead of pacod-id's development .env, and no published ports (the edge serves the issuer).
+# the stack's realm (config/pacod-id.toml) with every product's clients and those of other
+# applications (id-apps/, merged by scripts/render-env.sh into .state/pacod-id.toml), the stack's
+# secrets instead of pacod-id's development .env, and no published ports (the edge serves the
+# issuer).
 services:
   pacod-id:
     ports: !reset []
     env_file: !override
+      # The other applications' secrets first: on a name in both, the stack's own file wins.
+      - ${STACK_STATE}/env/id-apps.env
       - ${STACK_STATE}/env/id.container.env
     volumes: !override
-      - ${STACK_HOME}/config/pacod-id.toml:/etc/pacod-id/pacod-id.toml:ro
+      - ${STACK_STATE}/pacod-id.toml:/etc/pacod-id/pacod-id.toml:ro
+    labels:
+      # The configuration's checksum (render-env.sh): compose recreates pacod-id when it changes,
+      # which it does not notice of a mounted file's contents.
+      io.pacod.stack.id-config: ${STACK_ID_CONFIG_SUM}
     environment:
       PID_TRUSTED_PROXIES: private_ranges
       # pacod-id's app file keeps 0.0.0.0 for its port 26071, which the stack does not publish:

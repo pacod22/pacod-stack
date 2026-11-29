@@ -35,6 +35,17 @@ else
 	report FAIL "only pacod-caddy publishes a port" "published by: $published"
 fi
 
+# pacod-id runs the configuration render-env.sh made (the stack's, with the clients of id-apps/):
+# its label is that file's checksum, which compose recreates it for.
+want=$(sed -n 's/^STACK_ID_CONFIG_SUM=//p' .state/env/id.env 2>/dev/null)
+got=$(docker inspect -f '{{index .Config.Labels "io.pacod.stack.id-config"}}' pacod-id 2>/dev/null)
+apps=$(ls -d id-apps/*/ 2>/dev/null | sed 's#^id-apps/##; s#/$##' | tr '\n' ' ')
+if [ -n "$want" ] && [ "$want" = "$got" ]; then
+	report PASS "pacod-id runs its rendered configuration" "${apps:+with the clients of id-apps/: $apps}"
+else
+	report FAIL "pacod-id runs its rendered configuration" "make up recreates it with the current one"
+fi
+
 stopped=$(docker ps -a --filter label=com.docker.compose.project=pacod-stack --filter status=exited \
 	--format '{{.Names}}' | grep -v -E '^(gw-preflight|pacod-db-init)$' | tr '\n' ' ')
 if [ -z "$stopped" ]; then report PASS "no service has stopped"; else report FAIL "no service has stopped" "$stopped"; fi

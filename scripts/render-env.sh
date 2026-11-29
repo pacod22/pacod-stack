@@ -8,6 +8,8 @@
 #   .state/env/<product>.env       the product's own names (later file wins), e.g. cms's and
 #                                  kb's PACOD_GW_API_KEY, each its own gateway key
 #   .state/env/id.container.env    pacod-id's container environment (its config's ${...})
+#   .state/pacod-id.toml           pacod-id's configuration: config/pacod-id.toml with the clients of
+#                                  other applications (id-apps/), .state/env/id-apps.env their secrets
 #   .state/env/bootstrap-id.env    what pacod-ap's bootstrap scripts read as deploy/secrets/id.env
 #   .state/env/providers.env       the provider keys, read by the gateway bootstrap only
 #   .state/compose.yml             compose.yml with the products that run (STACK_PRODUCTS),
@@ -517,6 +519,28 @@ BROKER_UI_CLIENT_SECRET=$BROKER_UI_CLIENT_SECRET
 AGG_ID_CLIENT_SECRET=$AGG_ID_CLIENT_SECRET
 AGG_UI_CLIENT_SECRET=$AGG_UI_CLIENT_SECRET
 EOF
+
+# pacod-id's configuration: the stack's (config/pacod-id.toml) with the clients of other
+# applications appended, the bundles of id-apps/ (id-apps/README.md), and their secrets in
+# id-apps.env. scripts/id-apps.py checks the bundles, in the tools image for Python's TOML reader;
+# without one the configuration is a copy, which needs no image. A refused bundle stops the render
+# before anything is replaced, so a running pacod-id keeps its file. A file whose contents have not
+# changed is left as it is (the same inode for the running container's mount), and the checksum
+# is pacod-id's label (overlays/id.yml): compose recreates it when the configuration changes,
+# which it does not notice of a mounted file's contents.
+if ls -d id-apps/*/ >/dev/null 2>&1; then
+	docker image inspect pacod-stack-tools:dev >/dev/null 2>&1 || docker build -q -t pacod-stack-tools:dev tools/ >/dev/null
+	docker run --rm --network none --user "$(id -u):$(id -g)" -v "$home:/work" pacod-stack-tools:dev \
+		python3 -I /work/scripts/id-apps.py /work || exit 1
+else
+	# 0644: pacod-id runs as another user than the one who runs make.
+	(umask 022 && cp config/pacod-id.toml "$state/pacod-id.toml.new")
+	echo "# No bundle in id-apps/ (scripts/id-apps.py)." > "$state/env/id-apps.env.new"
+fi
+for f in pacod-id.toml env/id-apps.env; do
+	if cmp -s "$state/$f.new" "$state/$f"; then rm -f "$state/$f.new"; else mv "$state/$f.new" "$state/$f"; fi
+done
+printf 'STACK_ID_CONFIG_SUM=%s\n' "$(cksum < "$state/pacod-id.toml" | cut -d' ' -f1)" >> "$state/env/id.env"
 
 # ---- pacod-gw ---------------------------------------------------------------------------------
 cat > "$state/env/gw.env" <<EOF

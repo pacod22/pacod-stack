@@ -14,3 +14,7 @@ certs/demo.pacod.io.key
 # Any other certificate or key put there too; only the README is tracked.
 certs/*
 !certs/README.md
+# Other applications' clients at pacod-id and their secrets (id-apps/README.md): the machine's own,
+# never committed; only the README is tracked.
+id-apps/*
+!id-apps/README.md

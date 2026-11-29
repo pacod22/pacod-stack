@@ -347,6 +347,27 @@ stores the mode it shows. The gateway's daily spending cap on its key does not a
 so set a limit at the provider.
 `stack.env.example` lists the settings.
 
+## Applications on other machines
+
+Applications that run elsewhere can sign their people in at this stack's pacod-id. An application
+here is another installation of pacod-ap, or an application of its own on another machine, run by
+another operator. Each one brings a **bundle** of its pacod-id clients.
+
+- **The bundle:** `id-apps/<app>/clients.toml` with its `[[client]]` blocks, and
+  `id-apps/<app>/secrets.env` with their secrets. [id-apps/README.md](id-apps/README.md) has the
+  format, the rules and an example.
+- **Applying it:** copy the bundle into `id-apps/`, then run `make up` or `make start`.
+  - Every bundle is appended to pacod-id's configuration, `.state/pacod-id.toml`, which is
+    `config/pacod-id.toml` plus the bundles.
+  - The bundles are checked: no client id twice, no `${...}`, no secret the stack's.
+  - pacod-id's own `check-config` runs on the result (`make id-check`).
+  - pacod-id is recreated once its configuration has changed.
+  - A refused bundle changes nothing.
+- **Removing it:** `rm -r id-apps/<app>`, then `make up`. What the application made at pacod-id
+  (its roles, bindings and accounts) stays in pacod-id's database.
+- **The nightly reset** also undoes what an application made at pacod-id after the baseline. Run
+  `make baseline` once it has joined.
+
 ## Updating
 
 After pulling this repository and the eight products:

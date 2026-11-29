@@ -381,6 +381,15 @@ another operator. Each one brings a **bundle** of its pacod-id clients.
     you bind and this machine's firewall are then what keep others out.
   - The applications also need the stack's sites, so `STACK_BIND` must not be loopback, and
     they must resolve the stack's domain.
+- **The gateway.** An application that offers tools registers its tool server at the gateway's
+  management API, with an admin token of the gateway's. The gateway then calls that server.
+  - `STACK_GW_ADMIN_BIND`, `STACK_GW_ADMIN_PORT` (default 8081) and `STACK_GW_ADMIN_ALLOW_CIDRS`
+    publish the management API (`/api/v1`) through a second forwarder, `gw-admin-edge`, under the
+    same rules.
+  - `STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE` names the tool servers' hosts when they are at private
+    addresses. The gateway refuses private addresses it is not told of.
+  - Granting the application's tool bundle to the stack's keys and agents is then the platform
+    admin's choice, in the gateway console.
 
 ## Updating
 

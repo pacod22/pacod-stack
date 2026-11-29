@@ -18,6 +18,7 @@ setting() { sed -n "s/^$1=//p" .state/env/stack.env 2>/dev/null | tail -n 1 | tr
 # The forwarders for applications on other machines that are on (render-env.sh's profiles).
 edges=
 if grep -q 'id-internal' .state/profiles 2>/dev/null; then edges="$edges id-internal-edge"; fi
+if grep -q 'gw-admin' .state/profiles 2>/dev/null; then edges="$edges gw-admin-edge"; fi
 
 echo "single instances (docker)"
 for name in pacod-caddy pacod-postgres pacod-qdrant $(when ap pacod-embeddings) pacod-id $(when gw pacod-gw gw-mock) \
@@ -94,7 +95,10 @@ done
 # pacod-admin-net and their own network alone, and closed to the stack's containers (their
 # allow-list goes by the address a connection comes from).
 for e in $edges; do
-	case $e in id-internal-edge) pre=STACK_ID_INTERNAL path=/oidc/jwks ;; esac
+	case $e in
+		id-internal-edge) pre=STACK_ID_INTERNAL path=/oidc/jwks ;;
+		gw-admin-edge) pre=STACK_GW_ADMIN path=/readyz ;;
+	esac
 	echo "$e (docker)"
 	at="$(setting "${pre}_PUBLISH"):$(setting "${pre}_PORT")"
 	got=$(docker port "$e" 8080/tcp 2>/dev/null | tr '\n' ' ' | sed 's/ $//')

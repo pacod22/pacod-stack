@@ -190,5 +190,6 @@ edge_port() { # edge_port CONTAINER BIND PORT
 	fi
 }
 edge_port id-internal-edge "${STACK_ID_INTERNAL_BIND:-}" "${STACK_ID_INTERNAL_PORT:-8071}"
+edge_port gw-admin-edge "${STACK_GW_ADMIN_BIND:-}" "${STACK_GW_ADMIN_PORT:-8081}"
 
 exit $fail

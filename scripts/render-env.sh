@@ -307,6 +307,28 @@ edge() {
 # and the token checks of the applications on other machines (id-apps/).
 edge STACK_ID_INTERNAL "${STACK_ID_INTERNAL_BIND:-}" "${STACK_ID_INTERNAL_PORT:-}" "${STACK_ID_INTERNAL_ALLOW_CIDRS:-}" 8071
 id_internal_publish=$edge_publish id_internal_port=$edge_port id_internal_cidrs=$edge_cidrs id_internal_url=$edge_url
+# The gateway's management API (gw-admin-edge, overlays/gw.yml): an application on another machine
+# registers its tool servers there, with an admin token. Only while the gateway runs.
+gw_admin_bind=${STACK_GW_ADMIN_BIND:-}
+if [ -n "$gw_admin_bind" ] && ! runs gw; then
+	echo "render-env: warning: STACK_GW_ADMIN_BIND is set, but the gateway does not run (STACK_PRODUCTS): no forwarder" >&2
+	gw_admin_bind=
+fi
+edge STACK_GW_ADMIN "$gw_admin_bind" "${STACK_GW_ADMIN_PORT:-}" "${STACK_GW_ADMIN_ALLOW_CIDRS:-}" 8081
+gw_admin_publish=$edge_publish gw_admin_port=$edge_port gw_admin_cidrs=$edge_cidrs gw_admin_url=$edge_url
+# The private hosts the gateway's tool servers may be at (pacod-gw's PGW_TOOL_EGRESS_ALLOW_PRIVATE):
+# the stack's own, then those of applications on other machines (stack.env's
+# STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE): names, addresses or ranges, separated by commas.
+tool_egress=ap-api,gw-mock,gw-load-mock
+for e_host in $(printf %s "${STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE:-}" | tr ',' ' '); do
+	case $e_host in
+		*[!A-Za-z0-9.:/_-]*) echo "render-env: STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE names $e_host, which is not a host," \
+			"an address or a range (separate them by commas)" >&2; exit 1 ;;
+		0.0.0.0/0 | ::/0 | 169.254.* | fe80:* | FE80:*) echo "render-env: STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE names $e_host:" \
+			"every address, or the link-local range of cloud metadata services; name the tool servers' hosts" >&2; exit 1 ;;
+	esac
+	tool_egress=$tool_egress,$e_host
+done
 
 admin_password=${STACK_ADMIN_PASSWORD:-$STACK_ADMIN_PASSWORD_GENERATED}
 # The admin password's bcrypt hash, for the edge's basic auth. Made with the edge's own image and
@@ -563,6 +585,13 @@ STACK_ID_INTERNAL_PUBLISH=$id_internal_publish
 STACK_ID_INTERNAL_PORT=$id_internal_port
 STACK_ID_INTERNAL_ALLOW_CIDRS='$id_internal_cidrs'
 STACK_ID_INTERNAL_URL=$id_internal_url
+# The gateway's management API for applications on other machines (gw-admin-edge), the same way.
+STACK_GW_ADMIN_PUBLISH=$gw_admin_publish
+STACK_GW_ADMIN_PORT=$gw_admin_port
+STACK_GW_ADMIN_ALLOW_CIDRS='$gw_admin_cidrs'
+STACK_GW_ADMIN_URL=$gw_admin_url
+# The private hosts the gateway's tool servers may be at (pacod-gw's PGW_TOOL_EGRESS_ALLOW_PRIVATE).
+STACK_GW_TOOL_EGRESS=$tool_egress
 EOF
 	echo
 	echo "# Secrets (.state/secrets.env)."
@@ -804,8 +833,9 @@ if runs ap; then profiles="$profiles,ap"; fi
 if runs gw && runs broker && [ -n "${GWB_GW_TOKEN:-}" ] && [ -f "$state/broker/gw-broker.yaml" ]; then
 	profiles="$profiles,broker"
 fi
-# pacod-id's internal listener for other machines (id-internal-edge), while stack.env names its address.
+# The forwarders for other machines (id-internal-edge, gw-admin-edge), while stack.env names their address.
 if [ -n "$id_internal_url" ]; then profiles="$profiles,id-internal"; fi
+if [ -n "$gw_admin_url" ]; then profiles="$profiles,gw-admin"; fi
 printf '%s\n' "$profiles" > "$state/profiles"
 
 # ---- the compose project: compose.yml without the products that do not run ---------------------

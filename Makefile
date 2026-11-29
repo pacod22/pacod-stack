@@ -426,6 +426,8 @@ urls: render
 	if on gw; then \
 		echo "  Gateway console (pacod-gw)  $$GW_CONSOLE_ORIGIN"; \
 		echo "  Gateway API (OpenAI)        $$GW_API_ORIGIN/v1"; \
+		if [ -n "$$STACK_GW_ADMIN_URL" ]; then \
+			echo "  Gateway management (other machines) $$STACK_GW_ADMIN_URL/api/v1, for $$STACK_GW_ADMIN_ALLOW_CIDRS"; fi; \
 		if on ap; then echo "  Gateway MCP (tools)         $$GW_API_ORIGIN/mcp (TOOLS_GW_KEY in .state/bootstrap.env)"; fi; \
 	fi; \
 	if on cms; then \

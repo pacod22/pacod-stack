@@ -51,8 +51,10 @@ services:
       PGW_EGRESS_ALLOW_PRIVATE: gw-mock,gw-load-mock
       # Tool servers and remote agents have their own list (organisation administrators name
       # them, not platform ones): ap-api, whose /mcp the bootstrap registers as the tool server
-      # pacod-ap; and the two mocks, whose /mcp and /a2a gw-smoke and pacod-benchmark call.
-      PGW_TOOL_EGRESS_ALLOW_PRIVATE: ap-api,gw-mock,gw-load-mock
+      # pacod-ap; the two mocks, whose /mcp and /a2a gw-smoke and pacod-benchmark call; and the
+      # hosts of applications on other machines that stack.env's
+      # STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE names (render-env.sh writes the whole list).
+      PGW_TOOL_EGRESS_ALLOW_PRIVATE: ${STACK_GW_TOOL_EGRESS}
       PGW_CONSOLE_URL: ${GW_CONSOLE_ORIGIN}
       PGW_ID_ISSUER: ${PACOD_ID_ISSUER}
       PGW_ID_CLIENT_SECRET: ${PGW_ID_CLIENT_SECRET}
@@ -130,3 +132,48 @@ services:
     depends_on:
       pacod-broker:
         condition: service_healthy
+
+  # The gateway's management API for applications on other machines (stack.env's
+  # STACK_GW_ADMIN_*; the profile gw-admin is on while STACK_GW_ADMIN_BIND is set): a forwarder
+  # built as pacod-id's (overlays/id.yml, config/internal-edge.caddy), on pacod-admin-net, where
+  # the API listens, and its own network for its port, never on pacod-net. It passes /api/v1 on
+  # (every call there needs an admin token or session) and /readyz (its healthcheck), to the
+  # addresses in STACK_GW_ADMIN_ALLOW_CIDRS alone. Not the API site's GW_API_EXTRA route: that
+  # would put the public edge on pacod-admin-net.
+  gw-admin-edge:
+    image: caddy:2.11.6-alpine
+    container_name: gw-admin-edge
+    profiles: [gw-admin]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/data, /config]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      EDGE_UPSTREAM: pacod-gw-admin:8081
+      EDGE_PATHS: /api/v1/* /readyz
+      EDGE_ALLOW_CIDRS: ${STACK_GW_ADMIN_ALLOW_CIDRS}
+      EDGE_LOG_FORMAT: ${STACK_CADDY_LOG_FORMAT}
+    volumes:
+      - ${STACK_HOME}/config/internal-edge.caddy:/etc/caddy/Caddyfile:ro
+    # Loopback and 8081 while it is off (render-env.sh): compose reads them anyway.
+    ports:
+      - "${STACK_GW_ADMIN_PUBLISH}:${STACK_GW_ADMIN_PORT}:8080"
+    networks: [pacod-admin-net, internal-edge-net]
+    depends_on:
+      pacod-gw:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+networks:
+  # The forwarders' own network, as overlays/id.yml declares it (docs/NETWORK.md).
+  internal-edge-net: {}

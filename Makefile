@@ -44,13 +44,21 @@ CMS_CLI = $(COMPOSE) run --rm --no-deps -T cms-studio --spring.main.web-applicat
 	--pacod.bootstrap.enabled=false --pacod.id.enabled=false --pacod.jobs.runner.enabled=false \
 	--logging.level.root=WARN --logging.level.io.pacod.cms.studio.site=INFO --app.log.dir=/tmp/logs
 WAIT := --wait --wait-timeout 2400
+# pacod-id's own checks (check-config) of its configuration with the other applications' clients
+# (id-apps/, appended by render-env.sh), in a one-off pacod-id container with the real one's
+# environment and file: one bad entry would stop pacod-id, and every product's sign-in with it, so
+# this runs before pacod-id is recreated. Only with a bundle; nothing otherwise changes the file.
+ID_CHECK = if ls -d id-apps/*/ >/dev/null 2>&1; then \
+		$(COMPOSE) run --rm --no-deps -T pacod-id check-config >/dev/null || \
+		{ echo "id-check: pacod-id refuses its configuration with id-apps/ (above); nothing was recreated" >&2; exit 1; }; \
+		echo "id-check: pacod-id takes the clients of id-apps/"; fi
 # The models of pacod-embeddings, an external volume shared with pacod-ap's own stacks.
 HF_CACHE := pacod-hf-cache
 HF_CACHE_OLD := pacod-demo_pacod-hf-cache
 
 .PHONY: help up run start redeploy restart verify down stop clean remove build status ps logs urls bootstrap \
 	preflight network tools init render seed hosts config shots cms-space cms-seed \
-	baseline first-baseline reset scheduler reset-image google prune migrate
+	baseline first-baseline reset scheduler reset-image google prune migrate id-check test
 
 help:
 	@echo "pacod full stack (configuration: stack.env)"
@@ -78,6 +86,8 @@ help:
 	@echo "  make hosts     /etc/hosts lines (Safari and *.localhost, or a domain before its DNS;"
 	@echo "                 ADDR=<the server's address>: for the other machines on a local network)"
 	@echo "  make shots     retake the home page's screenshots from the running stack"
+	@echo "  make id-check  pacod-id's checks of its configuration with other applications' clients (id-apps/)"
+	@echo "  make test      the scripts' own tests"
 	@echo "  make migrate   once, on a checkout that ran as pacod-demo: its configuration, containers, volumes"
 
 # ---- run ------------------------------------------------------------------------------------------
@@ -85,6 +95,7 @@ help:
 up: preflight network tools init render prune
 	@echo "up: starting the stack (the first start builds the images and downloads models)"
 	@sh scripts/build.sh --missing
+	@$(ID_CHECK)
 	$(COMPOSE) up -d --remove-orphans --no-build $(WAIT)
 	@$(MAKE) --no-print-directory bootstrap
 	@$(MAKE) --no-print-directory seed
@@ -103,6 +114,7 @@ run: up
 # restart S="<services>": restart them as they are.
 start: network render prune
 	@test -f .state/secrets.env || { echo "start: no stack yet; run make up" >&2; exit 1; }
+	@$(ID_CHECK)
 	$(COMPOSE) up -d --remove-orphans --no-build $(WAIT)
 	@$(MAKE) --no-print-directory urls
 
@@ -228,6 +240,14 @@ seed:
 
 verify:
 	@sh scripts/verify.sh
+
+id-check: render
+	@$(ID_CHECK)
+
+# The scripts' own tests (scripts/test_*.py), in the tools image.
+test: tools
+	@docker run --rm --network none --user $$(id -u):$$(id -g) -v "$(CURDIR):/work" $(TOOLS) \
+		python3 -I -m unittest discover -s /work/scripts -p 'test_*.py'
 
 # ---- the nightly reset ------------------------------------------------------------------------------
 #

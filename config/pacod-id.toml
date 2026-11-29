@@ -12,6 +12,10 @@
 #
 # ${NAME} is filled in from pacod-id's environment (.state/env/id.env, made by
 # scripts/render-env.sh from stack.env); secrets come from the variable each `secret_env` names.
+#
+# Applications of their own (on other machines) add their clients as bundles in id-apps/
+# (id-apps/README.md): render-env.sh appends them to this file in .state/pacod-id.toml, which is
+# what pacod-id reads.
 
 [[realm]]
 name = "pacod"

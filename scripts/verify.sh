@@ -13,26 +13,33 @@ report() { printf '  %s  %s%s\n' "$1" "$2" "${3:+  $3}"; [ "$1" = FAIL ] && fail
 runs() { [ ! -f .state/products ] || grep -qw "$1" .state/products; }
 # Its arguments when the product runs: `$(when gw pacod-gw gw-mock)`.
 when() { p=$1; shift; if runs "$p"; then echo "$@"; fi; }
+# A value of the rendered stack.env.
+setting() { sed -n "s/^$1=//p" .state/env/stack.env 2>/dev/null | tail -n 1 | tr -d "'"; }
+# The forwarders for applications on other machines that are on (render-env.sh's profiles).
+edges=
+if grep -q 'id-internal' .state/profiles 2>/dev/null; then edges="$edges id-internal-edge"; fi
 
 echo "single instances (docker)"
 for name in pacod-caddy pacod-postgres pacod-qdrant $(when ap pacod-embeddings) pacod-id $(when gw pacod-gw gw-mock) \
-	pacod-mailpit pacod-prometheus pacod-alertmanager pacod-grafana pacod-otel; do
+	pacod-mailpit pacod-prometheus pacod-alertmanager pacod-grafana pacod-otel $edges; do
 	n=$(docker ps --filter "name=^${name}$" --filter status=running -q | wc -l | tr -d ' ')
 	if [ "$n" = 1 ]; then report PASS "$name" "1 running"; else report FAIL "$name" "$n running"; fi
 done
 
-# No second edge, database server, vector store or monitoring stack in the stack.
+# No second edge, database server, vector store or monitoring stack in the stack (a forwarder for
+# other machines is a Caddy too, and checked below).
 for image in caddy postgres prom/prometheus grafana/grafana qdrant/qdrant; do
 	n=$(docker ps --filter label=com.docker.compose.project=pacod-stack --format '{{.Image}} {{.Names}}' |
-		awk -v i="$image" 'index($1, i) == 1 && $2 !~ /exporter|db-init/' | wc -l | tr -d ' ')
+		awk -v i="$image" 'index($1, i) == 1 && $2 !~ /exporter|db-init|-edge$/' | wc -l | tr -d ' ')
 	if [ "$n" = 1 ]; then report PASS "one $image container"; else report FAIL "one $image container" "$n running"; fi
 done
 
-published=$(docker ps --filter label=com.docker.compose.project=pacod-stack --format '{{.Names}} {{.Ports}}' | grep -- '->' | awk '{print $1}' | tr '\n' ' ')
-if [ "$published" = "pacod-caddy " ]; then
-	report PASS "only pacod-caddy publishes a port"
+published=$(docker ps --filter label=com.docker.compose.project=pacod-stack --format '{{.Names}} {{.Ports}}' | grep -- '->' | awk '{print $1}' | sort | tr '\n' ' ')
+want=$(printf '%s\n' pacod-caddy $edges | sort | tr '\n' ' ')
+if [ "$published" = "$want" ]; then
+	report PASS "only $(echo $want | sed 's/ /, /g') publish ports"
 else
-	report FAIL "only pacod-caddy publishes a port" "published by: $published"
+	report FAIL "only $(echo $want | sed 's/ /, /g') publish ports" "published by: $published"
 fi
 
 # pacod-id runs the configuration render-env.sh made (the stack's, with the clients of id-apps/):
@@ -58,6 +65,7 @@ else
 	report FAIL "pacod-admin-net is internal" "missing or with a route out"
 fi
 expected=" pacod-id pacod-gw gw-console gw-analytics gw-tester ap-frontend ap-api ap-admin-api cms-studio kb-ui bench-api bench-ui pacod-broker broker-console gw-broker pacod-aggregator agg-scraper agg-console "
+for e in $edges; do expected="$expected$e "; done
 others=
 for c in $(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' pacod-admin-net 2>/dev/null); do
 	case "$expected" in *" $c "*) ;; *) others="$others$c " ;; esac
@@ -80,6 +88,32 @@ done
 for target in $(when gw http://pacod-gw-admin:8081/readyz) http://pacod-id-internal:8071/oidc/jwks $(when bench http://bench-api-internal:8190/api/v1/healthz) \
 	$(when broker http://pacod-broker-admin:8061/healthz) $(when agg http://pacod-aggregator-admin:8151/healthz); do
 	if probe pacod-admin-net "$target"; then report PASS "$target answers on pacod-admin-net"; else report FAIL "$target answers on pacod-admin-net"; fi
+done
+
+# The forwarders for applications on other machines: published on their address alone, on
+# pacod-admin-net and their own network alone, and closed to the stack's containers (their
+# allow-list goes by the address a connection comes from).
+for e in $edges; do
+	case $e in id-internal-edge) pre=STACK_ID_INTERNAL path=/oidc/jwks ;; esac
+	echo "$e (docker)"
+	at="$(setting "${pre}_PUBLISH"):$(setting "${pre}_PORT")"
+	got=$(docker port "$e" 8080/tcp 2>/dev/null | tr '\n' ' ' | sed 's/ $//')
+	if [ "$got" = "$at" ]; then report PASS "published on $at alone"; else report FAIL "published on $at alone" "${got:-not published}"; fi
+	nets=$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$e" 2>/dev/null)
+	if [ "$nets" = "pacod-admin-net pacod-stack_internal-edge-net " ]; then
+		report PASS "on pacod-admin-net and internal-edge-net alone"
+	else
+		report FAIL "on pacod-admin-net and internal-edge-net alone" "${nets:-not running}"
+	fi
+	status=$(docker run --rm --network pacod-net busybox:1.38.0 wget -S -q -T 3 -O /dev/null "http://$at$path" 2>&1 |
+		sed -n 's/^ *HTTP\/[0-9.]* \([0-9]*\).*/\1/p' | head -n 1)
+	if [ "$status" != 200 ]; then
+		report PASS "refuses the stack's containers" "${status:-no answer}"
+	elif docker info --format '{{.OperatingSystem}}' 2>/dev/null | grep -q 'Docker Desktop'; then
+		report WARN "refuses the stack's containers" "they got 200: Docker Desktop gives every client one address, so ${pre}_ALLOW_CIDRS admits them; the address and the firewall keep the rest out"
+	else
+		report FAIL "refuses the stack's containers" "they got 200: ${pre}_ALLOW_CIDRS admits them"
+	fi
 done
 
 unhealthy=$(docker ps --filter label=com.docker.compose.project=pacod-stack --filter health=unhealthy --format '{{.Names}}' | tr '\n' ' ')

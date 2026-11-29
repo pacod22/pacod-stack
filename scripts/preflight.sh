@@ -177,4 +177,18 @@ for pt in $ports; do
 	fi
 done
 
+# The forwarders for applications on other machines, when stack.env names their address: their
+# ports (render-env.sh checks the addresses and who may call them).
+edge_port() { # edge_port CONTAINER BIND PORT
+	[ -n "$2" ] || return 0
+	if docker ps --format '{{.Names}} {{.Label "com.docker.compose.project"}}' | grep -q "^$1 pacod-stack\$"; then
+		ok "port $3 is the stack's own ($1)"
+	elif (command -v lsof >/dev/null && lsof -nP -iTCP:"$3" -sTCP:LISTEN >/dev/null 2>&1); then
+		bad "port $3 ($1 on $2) is in use; free it or change its port in stack.env"
+	else
+		ok "port $3 is free ($1 on $2)"
+	fi
+}
+edge_port id-internal-edge "${STACK_ID_INTERNAL_BIND:-}" "${STACK_ID_INTERNAL_PORT:-8071}"
+
 exit $fail

@@ -367,6 +367,20 @@ another operator. Each one brings a **bundle** of its pacod-id clients.
   (its roles, bindings and accounts) stays in pacod-id's database.
 - **The nightly reset** also undoes what an application made at pacod-id after the baseline. Run
   `make baseline` once it has joined.
+- **pacod-id's internal listener.** Applications use it for their catalogue (roles), the role
+  feed and token checks. The stack keeps it on `pacod-admin-net`, which no other machine
+  reaches. To publish it, set `STACK_ID_INTERNAL_BIND` (an address of this machine),
+  `STACK_ID_INTERNAL_PORT` (default 8071) and `STACK_ID_INTERNAL_ALLOW_CIDRS` (the other machines'
+  addresses), then run `make up`.
+  - A forwarder, `id-internal-edge`, publishes the listener on that address alone and answers
+    only those machines. `make urls` shows its address.
+  - It speaks plain HTTP. `make up` takes only a private address (a LAN's, a VPN's, an IPv6
+    unique-local one; never `0.0.0.0`) and narrow ranges (not `0.0.0.0/0`, nor Docker's own).
+  - It goes by the address a connection comes from. On Docker Desktop, or with rootless Docker,
+    every client comes from one address: `make logs S=id-internal-edge` shows which. The address
+    you bind and this machine's firewall are then what keep others out.
+  - The applications also need the stack's sites, so `STACK_BIND` must not be loopback, and
+    they must resolve the stack's domain.
 
 ## Updating
 
@@ -450,7 +464,8 @@ pacod-demo before, the first `make up` copies the models over from the old `paco
   management API, pacod-id's internal listener, the benchmark's API and the broker's admin API are
   on the internal network `pacod-admin-net` alone, as `pacod-gw-admin:8081`,
   `pacod-id-internal:8071`, `bench-api-internal:8190` and `pacod-broker-admin:8061`, and only
-  their callers join it.
+  their callers join it. For applications on other machines, stack.env can have one of them
+  published on a private address by a forwarder (Applications on other machines).
 - **The repositories' own compose files.** Each repository splits its compose setup into an
   app file (its own services) and a standalone file (its own copies of the shared components,
   for running it alone). [compose.yml](compose.yml) includes the eight app files unchanged; a

@@ -28,6 +28,14 @@ follow this convention, so their compose files can run on their own or be put to
   `load-agent`, `load`) keep the extra networks they need between machines, and pacod-benchmark's
   API keeps `bench-agents` towards its load agents. In the full stack it joins pacod-gw's
   `load-out` as well, to reach the gateway's load agent (`overlays/bench.yml`).
+- Exception: the full stack's forwarders for applications on other machines (off unless
+  stack.env names their address). `id-internal-edge` passes pacod-id's internal listener on
+  (`overlays/id.yml`). It joins `pacod-admin-net`, where the listener is, and
+  `internal-edge-net`, a network of its own that is not internal, because a published port never
+  reaches an internal network. It publishes its port on one private address of the machine and
+  answers only the addresses stack.env allows (`config/internal-edge.caddy`). It is not on
+  `pacod-net`, so `pacod-net` still reaches none of the listeners. `make verify` checks its
+  address, its two networks, and that the stack's containers are refused.
 - Compose declares them as
 
   ```yaml

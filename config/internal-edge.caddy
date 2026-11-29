@@ -1,0 +1,34 @@
+# A forwarder for other machines (README: Applications on other machines): one listener the stack
+# keeps on pacod-admin-net, passed on to the addresses in EDGE_ALLOW_CIDRS alone, for the paths in
+# EDGE_PATHS. Its port is published on one private address of the machine (render-env.sh refuses
+# any other); plain HTTP, so a private network or a VPN only. Every request is logged.
+#
+#   EDGE_UPSTREAM     the listener, by its alias on pacod-admin-net (pacod-id-internal:8071)
+#   EDGE_PATHS        the paths passed on, separated by spaces; any other answers 404
+#   EDGE_ALLOW_CIDRS  who may call it: addresses and CIDR ranges, separated by spaces
+#   EDGE_LOG_FORMAT   console or json (the stack's STACK_CADDY_LOG_FORMAT)
+{
+	admin off
+	auto_https off
+	persist_config off
+	log {
+		format {$EDGE_LOG_FORMAT}
+	}
+}
+
+:8080 {
+	log {
+		format {$EDGE_LOG_FORMAT}
+	}
+	# By the address the connection comes from, never a header the client sends; loopback for the
+	# container's own healthcheck. On a Docker setup that rewrites client addresses (Docker Desktop,
+	# rootless Docker's proxy), every client has the same one: check the log for the address seen.
+	@outside not remote_ip 127.0.0.1/32 {$EDGE_ALLOW_CIDRS}
+	@passed path {$EDGE_PATHS}
+	# In this order: a route keeps it (Caddy would otherwise sort a handle before a respond).
+	route {
+		respond @outside "Forbidden" 403
+		reverse_proxy @passed {$EDGE_UPSTREAM}
+		respond 404
+	}
+}

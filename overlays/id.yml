@@ -28,3 +28,51 @@ services:
       retries: 3
       start_period: 60s
       start_interval: 2s
+
+  # pacod-id's internal listener for applications on other machines (stack.env's
+  # STACK_ID_INTERNAL_*; the profile id-internal is on while STACK_ID_INTERNAL_BIND is set). A
+  # published port never reaches an internal network, so this Caddy joins pacod-admin-net, where
+  # the listener is, and a network of its own for its port, published on one private address of
+  # this machine. It is not on pacod-net: the stack's other containers still do not reach the
+  # listener. It passes on what applications call there (OIDC, the internal API, the admin API
+  # with an exchanged token) to the addresses in STACK_ID_INTERNAL_ALLOW_CIDRS alone.
+  id-internal-edge:
+    image: caddy:2.11.6-alpine
+    container_name: id-internal-edge
+    profiles: [id-internal]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/data, /config]
+    # As pacod-caddy: the image's caddy carries that capability, without which it does not start.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      EDGE_UPSTREAM: pacod-id-internal:8071
+      EDGE_PATHS: /oidc/* /internal/v1/* /admin/v1/*
+      EDGE_ALLOW_CIDRS: ${STACK_ID_INTERNAL_ALLOW_CIDRS}
+      EDGE_LOG_FORMAT: ${STACK_CADDY_LOG_FORMAT}
+    volumes:
+      - ${STACK_HOME}/config/internal-edge.caddy:/etc/caddy/Caddyfile:ro
+    # render-env.sh writes loopback and 8071 while it is off: compose reads a service's settings
+    # even when its profile is off.
+    ports:
+      - "${STACK_ID_INTERNAL_PUBLISH}:${STACK_ID_INTERNAL_PORT}:8080"
+    networks: [pacod-admin-net, internal-edge-net]
+    depends_on:
+      pacod-id:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/oidc/jwks"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+networks:
+  # The forwarders' own (id-internal-edge, docs/NETWORK.md): not internal, so that their ports can
+  # be published; nothing else joins it.
+  internal-edge-net: {}

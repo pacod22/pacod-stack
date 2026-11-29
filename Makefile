@@ -446,6 +446,8 @@ urls: render
 	fi; \
 	if on ap; then echo "  Agents API (pacod-ap)       $$AP_AGENTS_ORIGIN/v1, MCP at /mcp"; fi; \
 	echo "  Identity (pacod-id)         $$PACOD_ID_ISSUER/admin"; \
+	if [ -n "$$STACK_ID_INTERNAL_URL" ]; then \
+		echo "  pacod-id, internal (other machines) $$STACK_ID_INTERNAL_URL, for $$STACK_ID_INTERNAL_ALLOW_CIDRS"; fi; \
 	echo "  Grafana                     $$GRAFANA_ORIGIN"; \
 	echo "  Mail (every mail sent)      $$MAIL_ORIGIN"; \
 	echo ""; \

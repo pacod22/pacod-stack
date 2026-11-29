@@ -223,6 +223,91 @@ case $STACK_BIND in
 	127.* | ::1 | localhost) public=false ;;
 	*) public=true ;;
 esac
+
+# The forwarders for applications on other machines (README: Applications on other machines):
+# a listener the stack keeps on pacod-admin-net, published on one address of this machine to the
+# addresses its ALLOW_CIDRS name alone (config/internal-edge.caddy). Plain HTTP, so the address
+# is a private one (a LAN's, a VPN's such as Tailscale's 100.64.0.0/10, an IPv6 unique-local one, or
+# loopback), never every interface; and the CIDRs are narrow, none that admits every address or the
+# stack's own containers. edge NAME BIND PORT CIDRS DEFAULT_PORT sets edge_publish (the address,
+# bracketed for IPv6; loopback while it is off, since compose reads the service's settings even
+# then), edge_port, edge_cidrs (spaces) and edge_url (empty: off).
+edge() {
+	e_name=$1 e_bind=$2 edge_port=${3:-$5} e_cidrs=$(printf %s "$4" | tr ',' ' ')
+	edge_publish=127.0.0.1 edge_cidrs= edge_url=
+	case $edge_port in
+		'' | *[!0-9]*) echo "render-env: ${e_name}_PORT=$edge_port is not a port" >&2; exit 1 ;;
+	esac
+	[ "$edge_port" -ge 1 ] && [ "$edge_port" -le 65535 ] || { echo "render-env: ${e_name}_PORT=$edge_port is not a port" >&2; exit 1; }
+	[ -n "$e_bind" ] || return 0
+	case $e_bind in
+		0.0.0.0 | :: | '[::]' | '*') echo "render-env: ${e_name}_BIND=$e_bind is every interface of this machine:" \
+			"name one private address of it (the forwarder speaks plain HTTP)" >&2; exit 1 ;;
+	esac
+	e_addr=${e_bind#\[}
+	e_addr=${e_addr%\]}
+	if printf %s "$e_addr" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}'; then
+		case $e_addr in
+			10.* | 192.168.* | 127.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].* | 100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*) ;;
+			*) echo "render-env: ${e_name}_BIND=$e_bind is not a private address: the forwarder speaks plain HTTP," \
+				"so it stays on a private network or a VPN" >&2; exit 1 ;;
+		esac
+		edge_publish=$e_addr
+	elif printf %s "$e_addr" | grep -Eqix '[0-9a-f:]*:[0-9a-f:]*'; then
+		case $(printf %s "$e_addr" | tr 'A-F' 'a-f') in
+			f[cd]*:* | ::1) ;;
+			*) echo "render-env: ${e_name}_BIND=$e_bind is not a private address (IPv6: fc00::/7, unique-local):" \
+				"the forwarder speaks plain HTTP, so it stays on a private network or a VPN" >&2; exit 1 ;;
+		esac
+		edge_publish="[$e_addr]"
+	else
+		echo "render-env: ${e_name}_BIND=$e_bind is not an IP address of this machine" >&2
+		exit 1
+	fi
+	[ -n "$e_cidrs" ] || { echo "render-env: ${e_name}_BIND is set, ${e_name}_ALLOW_CIDRS is not: name the addresses" \
+		"of the machines that may call it" >&2; exit 1; }
+	# Split on spaces below: no character the shell would expand.
+	case $e_cidrs in
+		*[!0-9A-Fa-f.:/\ ]*) [ "$e_cidrs" = private_ranges ] || { echo "render-env: ${e_name}_ALLOW_CIDRS=$4 holds what is" \
+			"not an address or a CIDR range (separate them by spaces or commas)" >&2; exit 1; } ;;
+	esac
+	for e_c in $e_cidrs; do
+		case $e_c in
+			0.0.0.0/0 | ::/0 | private_ranges) echo "render-env: ${e_name}_ALLOW_CIDRS names $e_c, which admits every address" \
+				"(private_ranges the stack's own containers too): name the other machines' addresses" >&2; exit 1 ;;
+		esac
+		if printf %s "$e_c" | grep -Eqx '([0-9]{1,3}\.){3}[0-9]{1,3}(/([0-9]|[12][0-9]|3[0-2]))?'; then
+			e_len=${e_c#*/}
+			[ "$e_len" != "$e_c" ] || e_len=32
+			[ "$e_len" -ge 8 ] || { echo "render-env: ${e_name}_ALLOW_CIDRS names $e_c, wider than a /8" >&2; exit 1; }
+			case $e_c in
+				172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) echo "render-env: warning: ${e_name}_ALLOW_CIDRS names $e_c, in" \
+					"Docker's own ranges (172.16.0.0/12): it may admit this machine's containers" >&2 ;;
+			esac
+		elif printf %s "$e_c" | grep -Eqix '[0-9a-f:]*:[0-9a-f:]*(/[0-9]{1,3})?'; then
+			e_len=${e_c#*/}
+			[ "$e_len" != "$e_c" ] || e_len=128
+			[ "$e_len" -ge 16 ] && [ "$e_len" -le 128 ] || { echo "render-env: ${e_name}_ALLOW_CIDRS names $e_c, wider than a /16" >&2; exit 1; }
+		else
+			echo "render-env: ${e_name}_ALLOW_CIDRS names $e_c, which is not an address or a CIDR range" >&2
+			exit 1
+		fi
+	done
+	edge_cidrs=$(echo $e_cidrs)
+	edge_url=http://$edge_publish:$edge_port
+	echo "render-env: ${e_name} at $edge_url for $edge_cidrs alone: plain HTTP, tokens and client secrets cross" \
+		"the network as they are (a private network or a VPN only)"
+	case $STACK_BIND:$STACK_DOMAIN in
+		127.*:* | ::1:* | localhost:* | *:localhost) echo "render-env: warning: ${e_name}_BIND is set, but the stack's sites" \
+			"are this machine's alone (STACK_BIND=$STACK_BIND, STACK_DOMAIN=$STACK_DOMAIN): other machines reach the" \
+			"forwarder, not the issuer, so their sign-in cannot work" >&2 ;;
+	esac
+}
+# pacod-id's internal listener (id-internal-edge, overlays/id.yml): the catalogue, the role feed
+# and the token checks of the applications on other machines (id-apps/).
+edge STACK_ID_INTERNAL "${STACK_ID_INTERNAL_BIND:-}" "${STACK_ID_INTERNAL_PORT:-}" "${STACK_ID_INTERNAL_ALLOW_CIDRS:-}" 8071
+id_internal_publish=$edge_publish id_internal_port=$edge_port id_internal_cidrs=$edge_cidrs id_internal_url=$edge_url
+
 admin_password=${STACK_ADMIN_PASSWORD:-$STACK_ADMIN_PASSWORD_GENERATED}
 # The admin password's bcrypt hash, for the edge's basic auth. Made with the edge's own image and
 # kept in .state with the password's SHA-256, so it is made again only when the password changes
@@ -471,6 +556,13 @@ STACK_PRIVATE='$private'
 STACK_ADMIN_PASSWORD_HASH='$password_hash'
 # Who may open the gateway console's /grafana (pacod-gw's gw.caddy).
 STACK_ADMIN_ALLOW_CIDRS=$admin_cidrs
+# pacod-id's internal listener for applications on other machines (id-internal-edge): its address
+# here and its port (loopback and the default while it is off), who may call it, and the address
+# those applications call (empty: off).
+STACK_ID_INTERNAL_PUBLISH=$id_internal_publish
+STACK_ID_INTERNAL_PORT=$id_internal_port
+STACK_ID_INTERNAL_ALLOW_CIDRS='$id_internal_cidrs'
+STACK_ID_INTERNAL_URL=$id_internal_url
 EOF
 	echo
 	echo "# Secrets (.state/secrets.env)."
@@ -712,6 +804,8 @@ if runs ap; then profiles="$profiles,ap"; fi
 if runs gw && runs broker && [ -n "${GWB_GW_TOKEN:-}" ] && [ -f "$state/broker/gw-broker.yaml" ]; then
 	profiles="$profiles,broker"
 fi
+# pacod-id's internal listener for other machines (id-internal-edge), while stack.env names its address.
+if [ -n "$id_internal_url" ]; then profiles="$profiles,id-internal"; fi
 printf '%s\n' "$profiles" > "$state/profiles"
 
 # ---- the compose project: compose.yml without the products that do not run ---------------------

@@ -257,10 +257,13 @@ else
 	auto_https=off
 	tls=
 fi
+# pacod-cms over HTTPS: its prod profile, as its own stage and prod presets run it (template cache
+# on), and the studio's __Host- cookies (overlays/cms.yml). Over plain HTTP: the dev profile, which
+# assumes no HTTPS, as pacod-cms's dev preset on a laptop.
 if [ "$scheme" = https ]; then
-	cms_host_cookies=true cms_session_cookie=__Host-studio-session
+	cms_host_cookies=true cms_session_cookie=__Host-studio-session cms_profile=prod
 else
-	cms_host_cookies=false cms_session_cookie=JSESSIONID
+	cms_host_cookies=false cms_session_cookie=JSESSIONID cms_profile=dev
 fi
 # The port in addresses: none when it is the scheme's default.
 if [ "$port" = "$default" ]; then url_port=; else url_port=$port; fi
@@ -811,7 +814,7 @@ EOF
 # ---- pacod-cms --------------------------------------------------------------------------------
 cat > "$state/env/cms.env" <<EOF
 HTTP_PORT=$p
-SPRING_PROFILE=dev
+SPRING_PROFILE=$cms_profile
 ID_ISSUER=$(url id)
 STUDIO_ORIGIN=$(url "$studio")
 PACOD_SITE_DOMAIN=$sd

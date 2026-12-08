@@ -28,7 +28,9 @@ services:
       SITE_PUBLIC_PORT: ${STACK_URL_PORT}
       # Over HTTPS the studio's two cookies are __Host- ones, as in pacod-cms's prod profile
       # (application-prod.properties): no other host -- a website on a sibling subdomain included
-      # (STACK_SITE_DOMAIN_SHARED) -- can set them. The dev profile the stack runs leaves them plain.
+      # (STACK_SITE_DOMAIN_SHARED) -- can set them. The stack runs that profile over HTTPS and the
+      # dev profile over plain HTTP (render-env.sh); these keep the cookies right either way,
+      # whatever a later profile says.
       PACOD_STUDIO_HOST_COOKIES: ${CMS_HOST_COOKIES}
       SERVER_SERVLET_SESSION_COOKIE_NAME: ${CMS_SESSION_COOKIE}
       SERVER_SERVLET_SESSION_COOKIE_SECURE: ${CMS_HOST_COOKIES}

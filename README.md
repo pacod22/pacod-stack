@@ -368,6 +368,7 @@ What a deployment directory holds (only `stack.env` is required):
 | `caddy/*.caddy` | the deployment's own sites on the edge: its other domains, its redirects. Other files there (not `*.caddy`) can be imported by those sites or by a product's hook (`/etc/caddy/deployment/<file>`) |
 | `pacod-id.toml` | merged into pacod-id's configuration before the bundles of `id-apps/`: its `[[realm]]` named `pacod` changes the stack's realm (each key it sets: `brand`, `self_signup`, `terms_url`, `google`, ...), its other realms and its clients are added. Trusted as the stack's own file is: `${...}` and sign-ups are allowed |
 | `env/<name>.env` | appended to the rendered `.state/env/<name>.env` (`stack`, `id`, `id.container`, `gw`, `ap`, `ap.container`, `cms`, `kb`, `bench`, `broker`, `agg`, or `caddy` for the edge): the last value of a name wins, so it changes any setting the stack renders. `${NAME}` in a value is filled in from the rendered `stack.env` (its own `stack.env` and `stack.local.env` included); a name that is not there stops the render |
+| `gateway/platform-config.json` | on a production stack, the gateway configuration `make bootstrap` imports (a platform-config export of pacod-gw's: providers, models, prices). Without it a production stack's gateway keeps what it holds |
 | `overlays/<product>.yml` | added to that product's compose files after the stack's own overlay (`id`, `gw`, `ap`, `exporters`, `cms`, `kb`, `bench`, `broker`, `agg`); `overlays/platform.yml` to the shared layer; `overlays/deployment.yml` is an include of its own, for services of the deployment's. Paths in them are absolute: `${STACK_CONFIG}` is the deployment directory |
 
 - **One deployment per checkout.** The secrets in `.state` and the data in the volumes are that
@@ -394,9 +395,16 @@ data, not a showcase:
 | The starter agent on pacod-broker | offered (`AP_BROKER_OFFER=platform`) | only what `AP_BROKER_OFFER` says (empty: nothing) |
 | `make clean` | asks y/N | refuses unless `YES=<STACK_DOMAIN>` |
 | `make preflight` | | also wants HTTPS with a real certificate, `STACK_ADMIN_PASSWORD` set, no reset |
+| The gateway's configuration | `make bootstrap` imports pacod-ap's (the mock provider, or the real ones with a key) and gives the mock providers their vendors | its own: only the deployment's `gateway/platform-config.json`, if it has one |
 
 The products' own modes (pacod-ap's `APP_ENV`, pacod-cms's Spring profile) stay as the stack
 renders them; a deployment changes them in its `env/ap.container.env` and `env/cms.env`.
+**Taking over another installation's data.** `make init SECRETS_FROM=<file>` takes that
+installation's secrets, by the stack's names, before the first start: the keys that seal or hash
+stored data must be its own (`PID_KEK`, `PID_TOKEN_PEPPER`, `PGW_KEK`, `PGW_KEY_PEPPER`,
+`APP_SECRETS_KEY`, ...). So must the KEKs' ids, which every sealed value names: `PID_KEK_ID` and
+`PGW_KEK_ID` (a new stack's are `default`), and the older KEKs or peppers it still reads with
+(`PID_KEK_OLD`, `PID_LEGACY_PEPPERS`, `PGW_KEK_OLD`), taken only when the file holds them.
 `STACK_HOME_REDIRECT` sends the bare domain elsewhere (a production website) instead of showing the
 home page. `make dc ARGS="..."` runs docker compose on the stack's project, for what the targets
 here do not do (a deployment restoring its data before the first start:

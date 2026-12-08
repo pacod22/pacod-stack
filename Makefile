@@ -50,6 +50,7 @@ runs = { [ ! -f .state/products ] || grep -qw $(1) .state/products; }
 TOOLS_RUN = docker run --rm --network pacod-net --network pacod-admin-net --user $$(id -u):$$(id -g) \
 	-v "$(CURDIR):/work" -v "$(CURDIR)/.state:/state" \
 	-v "$(CURDIR)/../pacod-ap:/src/pacod-ap:ro" -v "$(CURDIR)/../pacod-cms:/src/pacod-cms:ro" \
+	$(if $(STACK_DEPLOYMENT),-v "$(STACK_DEPLOYMENT):/deployment:ro") \
 	--env-file .state/env/stack.env -e AP_GW_AGENTS $(TOOLS)
 # The app's services that read the bootstrap's credentials (and the products' that read theirs).
 RECREATE := ap-api ap-admin-api ap-improvement-loop-worker ap-newsletter-worker cms-studio kb-pipeline \

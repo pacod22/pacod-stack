@@ -22,6 +22,7 @@ hex() { openssl rand -hex "$1"; }                       # 2n characters, URL-saf
 b64() { openssl rand -base64 "$1" | tr -d '\n'; }       # n bytes, standard base64
 fernet() { openssl rand -base64 32 | tr '+/' '-_' | tr -d '\n'; }
 alnum() { openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c "1-$1"; }
+fixed() { printf '%s' "$1"; }                           # a value every new stack starts with
 
 added=0
 carried=0
@@ -41,6 +42,13 @@ need() { # need NAME GENERATOR [ARG]
 		added=$((added + 1))
 	fi
 }
+# carry NAME: taken from SECRETS_FROM when it holds the name, and otherwise left out (not generated).
+carry() {
+	if [ -n "$from" ] && ! grep -q "^$1=" "$out" && value=$(sed -n "s/^$1=//p" "$from" | tail -n 1) && [ -n "$value" ]; then
+		printf '%s=%s\n' "$1" "$value" >> "$out"
+		carried=$((carried + 1))
+	fi
+}
 
 # The shared PostgreSQL (pacod-postgres): its superuser and one owner role per product.
 need PG_SUPERUSER_PASSWORD hex 16
@@ -50,9 +58,15 @@ need AP_DB_PASSWORD hex 16
 need KB_DATABASE_PASSWORD hex 16
 need BENCH_DB_PASSWORD hex 16
 
-# pacod-id: the key-encryption key and the token pepper.
+# pacod-id: the key-encryption key and the token pepper. The KEK's id is sealed into every value
+# it encrypts: an installation whose data the stack takes over (SECRETS_FROM) keeps its own id, and
+# the older KEKs and peppers it still reads with, if it has any (pacod-id's PID_KEK_OLD,
+# PID_LEGACY_PEPPERS).
 need PID_KEK b64 32
+need PID_KEK_ID fixed default
 need PID_TOKEN_PEPPER b64 32
+carry PID_KEK_OLD
+carry PID_LEGACY_PEPPERS
 
 # Every client's secret in the realm (config/pacod-id.toml), and the gateway console's session.
 need PACOD_WEB_CLIENT_SECRET hex 32
@@ -84,6 +98,8 @@ need AGG_INTERNAL_TOKEN hex 32
 
 # pacod-gw.
 need PGW_KEK b64 32
+need PGW_KEK_ID fixed default
+carry PGW_KEK_OLD
 need PGW_KEY_PEPPER hex 24
 need PGW_INTERNAL_TOKEN hex 24
 need CLICKHOUSE_PASSWORD hex 16

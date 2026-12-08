@@ -130,7 +130,9 @@ else
 	ok "admin password: ${#pw} characters"
 fi
 
-# HTTPS: the certificate and key stack.env names, in certs/ (certs/README.md).
+# HTTPS: the certificate and key stack.env names, in certs/ (certs/README.md): the deployment's
+# (STACK_CONFIG, from the Makefile) or this checkout's.
+certs=${STACK_CONFIG:-.}/certs
 cert=${STACK_TLS_CERT:-}
 key=${STACK_TLS_KEY:-}
 ports="$port"
@@ -138,14 +140,14 @@ if [ -n "$cert$key" ]; then
 	ports="$port ${STACK_HTTPS_PORT:-443}"
 	if [ -z "$cert" ] || [ -z "$key" ]; then
 		bad "set both STACK_TLS_CERT and STACK_TLS_KEY in stack.env, or neither (plain HTTP)"
-	elif [ ! -f "certs/$cert" ] || [ ! -f "certs/$key" ]; then
-		bad "certs/$cert and certs/$key must exist: the HTTPS certificate and its key (certs/README.md)"
-	elif ! grep -q -- '-----BEGIN CERTIFICATE-----' "certs/$cert" || ! grep -q -- '-----BEGIN .*PRIVATE KEY-----' "certs/$key"; then
-		bad "certs/$cert or certs/$key is not PEM (a certificate, an unencrypted private key)"
-	elif grep -q '^PLACEHOLDER' "certs/$cert"; then
-		warn "certs/$cert is the self-signed placeholder: browsers warn and the products' sign-in fails until the real certificate is there"
+	elif [ ! -f "$certs/$cert" ] || [ ! -f "$certs/$key" ]; then
+		bad "$certs/$cert and $certs/$key must exist: the HTTPS certificate and its key (certs/README.md)"
+	elif ! grep -q -- '-----BEGIN CERTIFICATE-----' "$certs/$cert" || ! grep -q -- '-----BEGIN .*PRIVATE KEY-----' "$certs/$key"; then
+		bad "$certs/$cert or $certs/$key is not PEM (a certificate, an unencrypted private key)"
+	elif grep -q '^PLACEHOLDER' "$certs/$cert"; then
+		warn "$certs/$cert is the self-signed placeholder: browsers warn and the products' sign-in fails until the real certificate is there"
 	else
-		ok "certificate certs/$cert"
+		ok "certificate $certs/$cert"
 	fi
 	# The one certificate serves every site: the stack's (*.STACK_DOMAIN) and the websites'
 	# (*.STACK_SITE_DOMAIN), those only with the CMS (STACK_PRODUCTS: no other product brings it, so
@@ -159,11 +161,32 @@ if [ -n "$cert$key" ]; then
 	else
 		hosts="id.$STACK_DOMAIN"
 	fi
-	if [ -f "certs/$cert" ] && command -v openssl >/dev/null; then
+	if [ -f "$certs/$cert" ] && command -v openssl >/dev/null; then
 		for h in $hosts; do
-			openssl x509 -noout -checkhost "$h" -in "certs/$cert" 2>/dev/null | grep -q 'does match' ||
-				warn "certs/$cert does not cover $h: browsers refuse it there (certs/README.md)"
+			openssl x509 -noout -checkhost "$h" -in "$certs/$cert" 2>/dev/null | grep -q 'does match' ||
+				warn "$certs/$cert does not cover $h: browsers refuse it there (certs/README.md)"
 		done
+	fi
+fi
+
+# A production stack (STACK_MODE=production, README: Production): real mail, no nightly reset, an
+# admin password of its own, HTTPS with a real certificate.
+if [ "${STACK_MODE:-demo}" = production ]; then
+	if [ -n "${STACK_RESET_TIME:-}" ]; then
+		bad "STACK_MODE=production with STACK_RESET_TIME=$STACK_RESET_TIME: a nightly reset would put a baseline back over the data; set it empty"
+	else
+		ok "production: no nightly reset"
+	fi
+	if [ -z "${STACK_SMTP_HOST:-}" ]; then
+		bad "STACK_MODE=production without STACK_SMTP_HOST: sign-up confirmations and password resets would only reach the mail sink"
+	else
+		ok "production: mail through ${STACK_SMTP_HOST}:${STACK_SMTP_PORT:-587}"
+	fi
+	[ -n "${STACK_ADMIN_PASSWORD:-}" ] || bad "STACK_MODE=production: set STACK_ADMIN_PASSWORD in stack.local.env (not a generated one)"
+	if [ -z "$cert" ]; then
+		bad "STACK_MODE=production without HTTPS (STACK_TLS_CERT, STACK_TLS_KEY)"
+	elif [ -f "$certs/$cert" ] && grep -q '^PLACEHOLDER' "$certs/$cert"; then
+		bad "STACK_MODE=production with the self-signed placeholder certificate"
 	fi
 fi
 

@@ -86,6 +86,12 @@
 
 import /etc/caddy/sites/*.caddy
 
+# A deployment's own sites (README: Deployments): its other domains and its redirects, from its
+# caddy/ directory (stack.env's STACK_DEPLOYMENT); without one, config/no-sites/ (none). They read
+# their variables from the deployment's env/caddy.env, and their certificates from its certs/
+# (here /etc/caddy/tls).
+import /etc/caddy/deployment/*.caddy
+
 # The stack's home page (home/): every product, what it is, its admin and its websites, with its
 # robots.txt, sitemap.xml and llms.txt. Templates: the links are made from STACK_DOMAIN,
 # STACK_URL_SCHEME and STACK_URL_PORT; the mime list replaces Caddy's default (HTML and text), so it
@@ -94,6 +100,8 @@ import /etc/caddy/sites/*.caddy
 {$STACK_HOME_SITE} {
 	{$STACK_TLS}
 	import stack_access_log
+	# With stack.env's STACK_HOME_REDIRECT, a permanent redirect to that address instead of the page.
+	{$STACK_HOME_REDIRECT}
 	root * /srv/home
 	templates {
 		mime text/html text/plain text/xml application/xml

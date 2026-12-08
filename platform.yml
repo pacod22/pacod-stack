@@ -78,6 +78,9 @@ services:
       - "${STACK_BIND}:${STACK_HTTP_PORT}:${STACK_HTTP_PORT}"
       - "${STACK_BIND}:${STACK_HTTPS_PORT}:${STACK_HTTPS_PORT}"
       - "${STACK_BIND}:${STACK_HTTPS_PORT}:${STACK_HTTPS_PORT}/udp"
+    # The variables of a deployment's own sites (its env/caddy.env; empty without one).
+    env_file: !override
+      - ${STACK_STATE}/env/caddy.env
     environment: !override
       STACK_DOMAIN: ${STACK_DOMAIN}
       STACK_SITE_DOMAIN: ${STACK_SITE_DOMAIN}
@@ -92,6 +95,7 @@ services:
       STACK_TLS: ${STACK_TLS}
       STACK_PRIVATE: ${STACK_PRIVATE}
       STACK_HOME_SITE: ${STACK_HOME_SITE}
+      STACK_HOME_REDIRECT: ${STACK_HOME_REDIRECT}
       GRAFANA_SITE: ${GRAFANA_SITE}
       MAIL_SITE: ${MAIL_SITE}
       PROMETHEUS_SITE: ${PROMETHEUS_SITE}
@@ -150,8 +154,11 @@ services:
       - ../pacod-broker/platform/caddy/broker.caddy:/etc/caddy/sites/broker.caddy:ro
       - ../pacod-aggregator/platform/caddy/agg.caddy:/etc/caddy/sites/agg.caddy:ro
       - ./home:/srv/home:ro
-      # The certificate and key that stack.env names (STACK_TLS_CERT, STACK_TLS_KEY).
-      - ./certs:/etc/caddy/tls:ro
+      # The certificate and key that stack.env names (STACK_TLS_CERT, STACK_TLS_KEY), and those of a
+      # deployment's own sites: the deployment's certs/, else this checkout's (STACK_CERTS_DIR).
+      - ${STACK_CERTS_DIR}:/etc/caddy/tls:ro
+      # A deployment's own sites (its caddy/), else config/no-sites (STACK_DEPLOYMENT_SITES).
+      - ${STACK_DEPLOYMENT_SITES}:/etc/caddy/deployment:ro
       - pacod-caddy-data:/data
       - pacod-caddy-config:/config
     # The public names also resolve inside pacod-net, to the edge: a container reaches the issuer

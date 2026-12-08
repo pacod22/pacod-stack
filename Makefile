@@ -10,9 +10,25 @@
 #                  the downloaded models only with MODELS=1)
 #
 # Needs Docker (with Compose 2.24 or newer) and make; everything else runs in containers.
+#
+# A deployment (README: Deployments) keeps its configuration outside this checkout:
+#   make up STACK_DEPLOYMENT=/srv/acme/stack   (then remembered in .state/deployment)
 
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
+
+# The deployment directory: its stack.env, stack.local.env, certs/ and additions to the products.
+# Given once, the stack remembers it (.state/deployment, written when the secrets are made);
+# empty: this checkout's own stack.env (the demo).
+STACK_DEPLOYMENT ?= $(shell sed -n '/^\//p' .state/deployment 2>/dev/null)
+override STACK_DEPLOYMENT := $(if $(STACK_DEPLOYMENT),$(abspath $(STACK_DEPLOYMENT)))
+export STACK_DEPLOYMENT
+# Where stack.env and stack.local.env are.
+CONFIG := $(if $(STACK_DEPLOYMENT),$(STACK_DEPLOYMENT),$(CURDIR))
+# Whether the rendered configuration is a production stack (STACK_MODE): `if $(production); then`.
+production = [ "$$(sed -n 's/^STACK_MODE=//p' .state/env/stack.env 2>/dev/null)" = production ]
+# The targets a production stack refuses: they would put demo data over its own.
+NOT_IN_PRODUCTION = if $(production); then echo "$@: not on a production stack (STACK_MODE=production): it keeps its own data" >&2; exit 1; fi
 
 TOOLS := pacod-stack-tools:dev
 # Playwright with its browsers, for the home page's screenshots (make shots).
@@ -48,17 +64,17 @@ WAIT := --wait --wait-timeout 2400
 # (id-apps/, appended by render-env.sh), in a one-off pacod-id container with the real one's
 # environment and file: one bad entry would stop pacod-id, and every product's sign-in with it, so
 # this runs before pacod-id is recreated. Only with a bundle; nothing otherwise changes the file.
-ID_CHECK = if ls -d id-apps/*/ >/dev/null 2>&1; then \
+ID_CHECK = if ls -d id-apps/*/ >/dev/null 2>&1 || [ -f "$(CONFIG)/pacod-id.toml" ]; then \
 		$(COMPOSE) run --rm --no-deps -T pacod-id check-config >/dev/null || \
-		{ echo "id-check: pacod-id refuses its configuration with id-apps/ (above); nothing was recreated" >&2; exit 1; }; \
-		echo "id-check: pacod-id takes the clients of id-apps/"; fi
+		{ echo "id-check: pacod-id refuses its configuration with the deployment's and id-apps/ (above); nothing was recreated" >&2; exit 1; }; \
+		echo "id-check: pacod-id takes its configuration (the deployment's, id-apps/)"; fi
 # The models of pacod-embeddings, an external volume shared with pacod-ap's own stacks.
 HF_CACHE := pacod-hf-cache
 HF_CACHE_OLD := pacod-demo_pacod-hf-cache
 
 .PHONY: help up run start redeploy restart verify down stop clean remove build status ps logs urls bootstrap \
 	preflight network tools init render seed hosts config shots cms-space cms-seed \
-	baseline first-baseline reset scheduler reset-image google prune migrate id-check test
+	baseline first-baseline reset scheduler reset-image google prune migrate id-check test dc
 
 help:
 	@echo "pacod full stack (configuration: stack.env)"
@@ -89,6 +105,9 @@ help:
 	@echo "  make id-check  pacod-id's checks of its configuration with other applications' clients (id-apps/)"
 	@echo "  make test      the scripts' own tests"
 	@echo "  make migrate   once, on a checkout that ran as pacod-demo: its configuration, containers, volumes"
+	@echo "  make dc ARGS=\"<compose arguments>\"   docker compose on the stack's project (e.g. ARGS=\"up -d pacod-postgres\")"
+	@echo ""
+	@echo "  STACK_DEPLOYMENT=<dir>   a deployment's configuration instead of this checkout's (README: Deployments)"
 
 # ---- run ------------------------------------------------------------------------------------------
 
@@ -148,8 +167,10 @@ prune: render
 		docker rm -f "$$name" >/dev/null; \
 	done
 
-# The machine's configuration: git ignores it; the first run copies the committed template.
-stack.env:
+# The machine's configuration: git ignores it; the first run copies the committed template. A
+# deployment brings its own.
+$(CONFIG)/stack.env:
+	@if [ -n "$(STACK_DEPLOYMENT)" ]; then echo "stack.env: $(STACK_DEPLOYMENT) has no stack.env (README: Deployments)" >&2; exit 1; fi
 	@if [ -f demo.env ]; then echo "stack.env: this checkout ran as pacod-demo (demo.env): run make migrate" >&2; exit 1; fi
 	@cp stack.env.example $@
 	@echo "stack.env: copied from stack.env.example; edit it, then run make again" >&2; exit 1
@@ -159,8 +180,9 @@ stack.env:
 migrate:
 	@sh scripts/migrate-from-demo.sh
 
-preflight: stack.env
-	@set -a; . ./stack.env; [ ! -f stack.local.env ] || . ./stack.local.env; set +a; sh scripts/preflight.sh
+preflight: $(CONFIG)/stack.env
+	@set -a; . "$(CONFIG)/stack.env"; [ ! -f "$(CONFIG)/stack.local.env" ] || . "$(CONFIG)/stack.local.env"; set +a; \
+		STACK_CONFIG="$(CONFIG)" sh scripts/preflight.sh
 
 # pacod-admin-net carries the listeners only servers reach (the gateway's management API,
 # pacod-id's internal one) and must be internal; compose never checks that, so this does.
@@ -192,12 +214,28 @@ init: tools
 	@if [ ! -f .state/secrets.env ] && [ -n "$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-stack)" ]; then \
 		echo "init: .state/secrets.env is missing but the stack's volumes exist; run make clean first" >&2; exit 1; fi
 	@mkdir -p .state
+	@# New secrets belong to one deployment, or to this checkout's own stack (render-env.sh checks it).
+	@if [ ! -f .state/secrets.env ]; then \
+		if [ -n "$(STACK_DEPLOYMENT)" ]; then \
+			(cd "$(STACK_DEPLOYMENT)" && pwd -P) > .state/deployment || exit 1; \
+		else echo . > .state/deployment; fi; fi
 	@# A stack with no data yet: the first make up keeps what it makes as the baseline (first-baseline).
 	@if [ -z "$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-stack)" ]; then \
 		touch .state/baseline-pending; fi
-	@docker run --rm --user $$(id -u):$$(id -g) -v "$(CURDIR):/work" $(TOOLS) sh scripts/init-secrets.sh
+	@# SECRETS_FROM=<file>: another installation's secrets, for a stack that takes over its data
+	@# (scripts/init-secrets.sh); only on a stack that has none yet.
+	@if [ -n "$(SECRETS_FROM)" ]; then \
+		if [ -s .state/secrets.env ]; then \
+			echo "init: SECRETS_FROM: this stack has its secrets already (.state/secrets.env), and they would stay;" \
+				"on a stack without data, remove .state/secrets.env first" >&2; exit 1; fi; \
+		if [ -n "$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-stack)" ]; then \
+			echo "init: SECRETS_FROM is for a stack without data; this one has its own volumes" >&2; exit 1; fi; \
+		[ -f "$(SECRETS_FROM)" ] || { echo "init: SECRETS_FROM=$(SECRETS_FROM) is not a file" >&2; exit 1; }; fi
+	@docker run --rm --user $$(id -u):$$(id -g) -v "$(CURDIR):/work" \
+		$(if $(SECRETS_FROM),-v "$(abspath $(SECRETS_FROM)):/secrets-from:ro" -e SECRETS_FROM=/secrets-from) \
+		$(TOOLS) sh scripts/init-secrets.sh
 
-render: stack.env
+render: $(CONFIG)/stack.env
 	@sh scripts/render-env.sh
 
 # The cross-product credentials (gateway keys and agents, service tokens), then the services that
@@ -230,6 +268,9 @@ bootstrap: network tools render
 # and its corpus when its ingestion runs. Each step is idempotent. Nothing while pacod-ap does not run.
 seed:
 	@if ! $(call runs,ap); then echo "seed: pacod-ap does not run (STACK_PRODUCTS): nothing to seed"; exit 0; fi; \
+	if $(production); then \
+		echo "seed: the app's database (a production stack: no starter facts, dev users or corpus)"; \
+		docker exec ap-api python -m scripts.init_db >/dev/null; exit $$?; fi; \
 	set -e; \
 	echo "seed: the app's database and starter agent"; \
 	docker exec ap-api python -m scripts.init_db >/dev/null; \
@@ -263,6 +304,7 @@ reset-image:
 	@docker image inspect $(RESET) >/dev/null 2>&1 || docker build -q -t $(RESET) tools/reset/ >/dev/null
 
 baseline: init render prune reset-image
+	@$(NOT_IN_PRODUCTION)
 	@sh scripts/baseline.sh save
 	@$(MAKE) --no-print-directory scheduler
 
@@ -270,10 +312,12 @@ baseline: init render prune reset-image
 # it runs). It holds the data of the products that run then: a product added later keeps its own
 # through every reset until make baseline.
 first-baseline:
-	@if [ -f .state/baseline-pending ] && { ! $(call runs,cms) || sh scripts/baseline.sh wait-cms; }; then \
+	@if $(production); then rm -f .state/baseline-pending; exit 0; fi; \
+	if [ -f .state/baseline-pending ] && { ! $(call runs,cms) || sh scripts/baseline.sh wait-cms; }; then \
 		$(MAKE) --no-print-directory baseline && rm -f .state/baseline-pending; fi
 
 reset: init render prune reset-image
+	@$(NOT_IN_PRODUCTION)
 	@sh scripts/baseline.sh restore
 	@$(MAKE) --no-print-directory bootstrap
 	@$(MAKE) --no-print-directory google
@@ -307,7 +351,7 @@ scheduler: render reset-image
 # settings until wait-cms is done) and after every reset (the baseline may hold others). The home
 # page's are the edge's: make up.
 google: render
-	@sh scripts/google.sh
+	@if $(production); then exit 0; fi; sh scripts/google.sh
 
 # The CMS's third demo website, "Starward" (the space travels), on the magazine template set, for a
 # stack whose CMS data predates it or holds its earlier version: the studio creates its demo
@@ -319,6 +363,7 @@ google: render
 # older one refuses the set before it creates anything. The baseline still holds the stack as it
 # was, so the nightly reset would take Starward back: make baseline afterwards.
 cms-space: render
+	@$(NOT_IN_PRODUCTION)
 	@$(call runs,cms) || { echo "cms-space: pacod-cms does not run: add cms to STACK_PRODUCTS (stack.env, or stack.local.env for this machine), then make up" >&2; exit 1; }
 	@host=$$(sed -n 's/^CMS_SPACE_HOST=//p' .state/env/stack.env); \
 	org="$(ORG)"; \
@@ -339,6 +384,7 @@ cms-space: render
 # that stopped halfway (a demo picture that could not be stored) is finished by running it again.
 # It keeps the website's template set: Starward's layouts only on magazine (else cms-space).
 cms-seed: render
+	@$(NOT_IN_PRODUCTION)
 	@test -n "$(SITE)" || { echo 'usage: make cms-seed SITE=<website id: demo, minimal, space> [DEMO=space]'; exit 2; }
 	@$(call runs,cms) || { echo "cms-seed: pacod-cms does not run: add cms to STACK_PRODUCTS (stack.env, or stack.local.env for this machine), then make up" >&2; exit 1; }
 	$(CMS_CLI) --seed-demo --site-id="$(SITE)" $(if $(DEMO),--demo="$(DEMO)")
@@ -366,7 +412,12 @@ down:
 stop: down
 
 clean:
-	@if [ "$(YES)" != 1 ]; then \
+	@if [ -f .state/env/stack.env ] && $(production); then \
+		d=$$(sed -n 's/^STACK_DOMAIN=//p' .state/env/stack.env); \
+		if [ "$(YES)" != "$$d" ]; then \
+			echo "clean: this is the production stack of $$d: every container, volume and secret would go." >&2; \
+			echo "clean: back it up first; to go on, make clean YES=$$d" >&2; exit 1; fi; \
+	elif [ "$(YES)" != 1 ]; then \
 		printf 'This deletes every container, volume and secret of the stack%s. Continue? [y/N] ' \
 			"$$( [ '$(IMAGES)' = 1 ] && echo ', and its images' )"; \
 		read ans; [ "$$ans" = y ] || [ "$$ans" = Y ] || { echo "clean: nothing removed"; exit 1; }; fi
@@ -405,6 +456,12 @@ remove: clean
 
 build: network tools init render
 	@sh scripts/build.sh
+
+# docker compose on the stack's project, for what the targets here do not do (a deployment's
+# migration: make dc ARGS="up -d --wait pacod-postgres").
+dc: render
+	@test -n "$(ARGS)" || { echo 'usage: make dc ARGS="<compose arguments>"' >&2; exit 2; }
+	$(COMPOSE) $(ARGS)
 
 status ps: render
 	@$(COMPOSE) ps --format 'table {{.Name}}\t{{.Status}}'
@@ -479,7 +536,7 @@ shots: network render
 hosts:
 	@addr="$(or $(ADDR),127.0.0.1)"; \
 	case $$addr in *[!0-9A-Fa-f.:]*) echo "hosts: ADDR=$$addr is not an IP address" >&2; exit 2 ;; esac; \
-	set -a; . ./stack.env; [ ! -f stack.local.env ] || . ./stack.local.env; set +a; \
+	set -a; . "$(CONFIG)/stack.env"; [ ! -f "$(CONFIG)/stack.local.env" ] || . "$(CONFIG)/stack.local.env"; set +a; \
 	case $$addr:$$STACK_DOMAIN in 127.*:localhost | ::1:localhost) ;; *:localhost) \
 		echo "hosts: STACK_DOMAIN is localhost, which browsers resolve to their own machine whatever" \
 			"/etc/hosts says: from another machine, use an SSH tunnel (README: A stack on a local server)" >&2; \

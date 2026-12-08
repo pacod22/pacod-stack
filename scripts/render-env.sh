@@ -14,6 +14,12 @@
 #   .state/env/providers.env       the provider keys, read by the gateway bootstrap only
 #   .state/compose.yml             compose.yml with the products that run (STACK_PRODUCTS),
 #                                  .state/products their names, .state/profiles compose's profiles
+#   .state/env/caddy.env           the edge's variables for a deployment's own sites
+#
+# With STACK_DEPLOYMENT (README: Deployments), the configuration is that directory's: its
+# stack.env and stack.local.env, its certs/, and what it adds to the products (caddy/*.caddy,
+# pacod-id.toml, env/<name>.env, overlays/<name>.yml). The state stays in this checkout's .state,
+# which then belongs to that deployment alone (.state/deployment).
 #
 # Run by `make up` and `make bootstrap`; safe to run any time. Prints no secret.
 set -eu
@@ -26,13 +32,52 @@ umask 077
 [ -f "$state/secrets.env" ] || { echo "render-env: .state/secrets.env is missing; run make init" >&2; exit 1; }
 touch "$state/bootstrap.env"
 
+# The deployment directory: where the configuration comes from (empty: this checkout, the stack's
+# own demo). An absolute path, for the compose files and the containers that mount it.
+deployment=${STACK_DEPLOYMENT:-}
+if [ -n "$deployment" ]; then
+	case $deployment in
+		/*) ;;
+		*) echo "render-env: STACK_DEPLOYMENT=$deployment is not an absolute path" >&2; exit 1 ;;
+	esac
+	case $deployment in
+		*[!A-Za-z0-9._/-]*) echo "render-env: STACK_DEPLOYMENT=$deployment: keep its path to letters, digits and . _ / -" \
+			"(compose and the Makefile take it as one word)" >&2; exit 1 ;;
+	esac
+	[ -d "$deployment" ] || { echo "render-env: STACK_DEPLOYMENT=$deployment is not a directory" >&2; exit 1; }
+	deployment=$(cd "$deployment" && pwd -P)
+	[ -f "$deployment/stack.env" ] || { echo "render-env: $deployment has no stack.env (README: Deployments)" >&2; exit 1; }
+	config=$deployment
+else
+	config=$home
+fi
+# .state holds one deployment's secrets and credentials, and the volumes its data: another
+# configuration on them would mean another deployment's secrets on this one's data. A stack made
+# before deployments existed has no .state/deployment: it is the checkout's own.
+owner=$(cat "$state/deployment" 2>/dev/null || echo .)
+if [ "$owner" != "${deployment:-.}" ]; then
+	if [ "$owner" = . ]; then owner="this checkout (no STACK_DEPLOYMENT)"; fi
+	echo "render-env: this stack's state and data belong to $owner, not to ${deployment:-this checkout}:" \
+		"run make with that STACK_DEPLOYMENT, or make clean first (README: Deployments)" >&2
+	exit 1
+fi
+
 set -a
-. ./stack.env
+. "$config/stack.env"
 # The machine's own values (the admin's password, provider keys), never committed: they win.
-if [ -f ./stack.local.env ]; then . ./stack.local.env; fi
+if [ -f "$config/stack.local.env" ]; then . "$config/stack.local.env"; fi
 . "$state/secrets.env"
 . "$state/bootstrap.env"
 set +a
+
+# demo (the default): the stack as a showcase, with its nightly reset, demo websites, dev users
+# and a mail sink. production: the stack holds real data -- no reset or baseline, no demo content,
+# no dev users or dev tokens, mail through STACK_SMTP_HOST (README: Production).
+mode=${STACK_MODE:-demo}
+case $mode in
+	demo | production) ;;
+	*) echo "render-env: STACK_MODE=$mode is neither demo nor production" >&2; exit 1 ;;
+esac
 
 # The log files (stack.env's STACK_LOG_DIR), one directory per service. Absolute: a relative bind
 # source in an included compose file is read against that file's directory, not pacod-stack. Made
@@ -190,10 +235,17 @@ hp=${STACK_HTTPS_PORT:-443}
 # and plain HTTP on STACK_HTTP_PORT only redirects. Without one, plain HTTP on STACK_HTTP_PORT.
 cert=${STACK_TLS_CERT:-}
 key=${STACK_TLS_KEY:-}
+# The certificates: the deployment's certs/ (its own sites' too, caddy/*.caddy), else the checkout's.
+certs_dir=$config/certs
+if [ -n "$deployment" ] && [ ! -d "$certs_dir" ]; then mkdir -p "$certs_dir"; fi
+# A deployment's own edge sites (caddy/*.caddy: its other domains, its redirects), imported by the
+# stack's Caddyfile; without one, the stack's empty set (config/no-sites/).
+sites_dir=$home/config/no-sites
+if [ -n "$deployment" ] && [ -d "$deployment/caddy" ]; then sites_dir=$deployment/caddy; fi
 if [ -n "$cert$key" ]; then
 	for f in "$cert" "$key"; do
-		[ -n "$f" ] && [ -f "certs/$f" ] || {
-			echo "render-env: STACK_TLS_CERT and STACK_TLS_KEY must both name a file in certs/ (see certs/README.md)" >&2
+		[ -n "$f" ] && [ -f "$certs_dir/$f" ] || {
+			echo "render-env: STACK_TLS_CERT and STACK_TLS_KEY must both name a file in $certs_dir (see certs/README.md)" >&2
 			exit 1
 		}
 	done
@@ -376,6 +428,15 @@ fi
 # lacks the line, gets the default.
 reset_time=${STACK_RESET_TIME-05:00}
 reset_tz=${STACK_RESET_TIMEZONE:-UTC}
+# A production stack keeps its data: a reset would put the baseline back over it every night.
+if [ "$mode" = production ]; then
+	if [ -n "${STACK_RESET_TIME:-}" ]; then
+		echo "render-env: STACK_MODE=production keeps its data, and STACK_RESET_TIME=$STACK_RESET_TIME would put a" \
+			"baseline back over it every night: set STACK_RESET_TIME= (empty)" >&2
+		exit 1
+	fi
+	reset_time=
+fi
 case $reset_time in
 	'' | [01][0-9]:[0-5][0-9] | 2[0-3]:[0-5][0-9]) ;;
 	[0-9]:[0-5][0-9]) reset_time=0$reset_time ;;
@@ -421,8 +482,9 @@ for pair in "STACK_HOME_GOOGLE_SITE_VERIFICATION=$home_google_verification" \
 done
 
 # pacod-ap's starter agent on pacod-broker (scripts/broker-offer.sh): platform when stack.env does not
-# say (a stack.env made before the setting), empty when it says empty.
-ap_broker_offer=${AP_BROKER_OFFER-platform}
+# say (a stack.env made before the setting), empty when it says empty. A production stack offers
+# nothing it was not told to.
+if [ "$mode" = production ]; then ap_broker_offer=${AP_BROKER_OFFER:-}; else ap_broker_offer=${AP_BROKER_OFFER-platform}; fi
 case $ap_broker_offer in
 	platform | public | "") ;;
 	*) echo "render-env: AP_BROKER_OFFER=$ap_broker_offer is none of platform, public or empty" >&2
@@ -440,6 +502,49 @@ case $broker_url in
 		exit 1 ;;
 esac
 broker_url=${broker_url%/}
+
+# The bare domain (stack.env's STACK_HOME_REDIRECT): the home page, or a permanent redirect to
+# another address (a production website), the path and query kept.
+home_redirect=${STACK_HOME_REDIRECT:-}
+home_redirect_directive=
+if [ -n "$home_redirect" ]; then
+	printf %s "$home_redirect" | grep -Eqx 'https?://[A-Za-z0-9.-]+(:[0-9]+)?' || {
+		echo "render-env: STACK_HOME_REDIRECT=$home_redirect is not an origin (https://host, no path)" >&2
+		exit 1
+	}
+	home_redirect_directive="redir $home_redirect{uri} permanent"
+fi
+
+# Mail. demo: every product's mail goes to the sink (pacod-mailpit, mail.<domain>). production: to
+# the server STACK_SMTP_HOST names (make preflight wants one), STACK_SMTP_TLS starttls (the
+# default), tls or none; the password in stack.local.env.
+smtp_host=pacod-mailpit smtp_port=1025 smtp_tls=none smtp_user= smtp_password=
+if [ -n "${STACK_SMTP_HOST:-}" ]; then
+	smtp_host=$STACK_SMTP_HOST smtp_port=${STACK_SMTP_PORT:-587} smtp_tls=${STACK_SMTP_TLS:-starttls}
+	smtp_user=${STACK_SMTP_USERNAME:-} smtp_password=${STACK_SMTP_PASSWORD:-}
+	case $smtp_tls in
+		starttls | tls | none) ;;
+		*) echo "render-env: STACK_SMTP_TLS=$smtp_tls is none of starttls, tls or none" >&2; exit 1 ;;
+	esac
+	if [ -n "$smtp_user" ] && [ -z "$smtp_password" ]; then
+		echo "render-env: STACK_SMTP_USERNAME is set, STACK_SMTP_PASSWORD is not (stack.local.env)" >&2
+		exit 1
+	fi
+elif [ "$mode" = production ]; then
+	echo "render-env: warning: STACK_MODE=production without STACK_SMTP_HOST: mail still goes to the sink" >&2
+fi
+# pacod-ap's spelling: SMTP_USE_TLS is STARTTLS, SMTP_USE_SSL a TLS connection from the start.
+case $smtp_tls in
+	starttls) ap_smtp_tls=true ap_smtp_ssl=false ;;
+	tls) ap_smtp_tls=false ap_smtp_ssl=true ;;
+	*) ap_smtp_tls=false ap_smtp_ssl=false ;;
+esac
+mail_from_name=${STACK_MAIL_FROM_NAME:-}
+if [ -z "$mail_from_name" ]; then
+	if [ "$mode" = production ]; then mail_from_name=$d; else mail_from_name="pacod (demo)"; fi
+fi
+# In production, the CMS creates no demo websites and the app neither its dev users nor dev tokens.
+if [ "$mode" = production ]; then demo_websites=false; else demo_websites=true; fi
 
 # The admin's roles at pacod-id. PID_BOOTSTRAP_ADMIN_ROLES names every product's, given when the
 # account is made, and stays so: pacod-id is not recreated when the products change. Those of the
@@ -460,6 +565,13 @@ done
 # Do not edit; edit stack.env and run make up.
 STACK_HOME=$home
 STACK_STATE=$state
+# Where the configuration comes from (README: Deployments): the deployment directory, or this
+# checkout; its certificates; its own edge sites (the stack's empty set without one).
+STACK_DEPLOYMENT=$deployment
+STACK_CONFIG=$config
+STACK_CERTS_DIR=$certs_dir
+STACK_DEPLOYMENT_SITES=$sites_dir
+STACK_MODE=$mode
 STACK_DOMAIN=$d
 STACK_SITE_DOMAIN=$sd
 STACK_HTTP_PORT=$p
@@ -569,6 +681,8 @@ AP_AGENT_API_SITE=$(url agents)
 # The stack's own sites (config/Caddyfile). Quoted where a value has spaces or \$: compose reads
 # single-quoted values literally, and the Makefile sources this file.
 STACK_HOME_SITE=$origin
+# The bare domain's redirect (STACK_HOME_REDIRECT), a Caddy directive in the home page's block.
+STACK_HOME_REDIRECT='$home_redirect_directive'
 GRAFANA_SITE=$(url grafana)
 MAIL_SITE=$(url mail)
 PROMETHEUS_SITE=$(url prometheus)
@@ -592,6 +706,10 @@ STACK_GW_ADMIN_ALLOW_CIDRS='$gw_admin_cidrs'
 STACK_GW_ADMIN_URL=$gw_admin_url
 # The private hosts the gateway's tool servers may be at (pacod-gw's PGW_TOOL_EGRESS_ALLOW_PRIVATE).
 STACK_GW_TOOL_EGRESS=$tool_egress
+# pacod-id's mail (overlays/id.yml): the sink, or STACK_SMTP_HOST's server.
+ID_SMTP_HOST=$smtp_host
+ID_SMTP_PORT=$smtp_port
+ID_SMTP_TLS=$smtp_tls
 EOF
 	echo
 	echo "# Secrets (.state/secrets.env)."
@@ -607,12 +725,14 @@ PID_BOOTSTRAP_ADMIN_EMAIL=$STACK_ADMIN_EMAIL
 PID_BOOTSTRAP_ADMIN_REALM=pacod
 PID_BOOTSTRAP_ADMIN_ROLES=$all_roles
 PID_EMAIL_FROM_ADDRESS=id@$d
-PID_EMAIL_FROM_NAME=pacod (demo)
+PID_EMAIL_FROM_NAME=$mail_from_name
 PID_LOG=$log_level,sqlx=warn
 PID_LOG_FORMAT=$log_format
 EOF
 
 cat > "$state/env/id.container.env" <<EOF
+PID_SMTP_USERNAME=$smtp_user
+PID_SMTP_PASSWORD=$smtp_password
 PID_KEK=$PID_KEK
 PID_TOKEN_PEPPER=$PID_TOKEN_PEPPER
 PID_BOOTSTRAP_ADMIN_PASSWORD=$admin_password
@@ -649,10 +769,19 @@ EOF
 # changed is left as it is (the same inode for the running container's mount), and the checksum
 # is pacod-id's label (overlays/id.yml): compose recreates it when the configuration changes,
 # which it does not notice of a mounted file's contents.
-if ls -d id-apps/*/ >/dev/null 2>&1; then
+#
+# A deployment's own pacod-id.toml (README: Deployments) is merged first, by the same script: its
+# [[realm]] named pacod changes the stack's realm (its brand, sign-up, Google, legal links), its
+# other realms and its clients are added. The deployment is trusted as the stack's own file is.
+id_deployment_args=
+if [ -n "$deployment" ] && [ -f "$deployment/pacod-id.toml" ]; then
+	id_deployment_args="-v $deployment/pacod-id.toml:/deployment/pacod-id.toml:ro"
+fi
+if ls -d id-apps/*/ >/dev/null 2>&1 || [ -n "$id_deployment_args" ]; then
 	docker image inspect pacod-stack-tools:dev >/dev/null 2>&1 || docker build -q -t pacod-stack-tools:dev tools/ >/dev/null
-	docker run --rm --network none --user "$(id -u):$(id -g)" -v "$home:/work" pacod-stack-tools:dev \
-		python3 -I /work/scripts/id-apps.py /work || exit 1
+	# shellcheck disable=SC2086 # the mount is one word, or none
+	docker run --rm --network none --user "$(id -u):$(id -g)" -v "$home:/work" $id_deployment_args \
+		pacod-stack-tools:dev python3 -I /work/scripts/id-apps.py /work || exit 1
 else
 	# 0644: pacod-id runs as another user than the one who runs make.
 	(umask 022 && cp config/pacod-id.toml "$state/pacod-id.toml.new")
@@ -679,7 +808,7 @@ ID_ISSUER=$(url id)
 STUDIO_ORIGIN=$(url "$studio")
 PACOD_SITE_DOMAIN=$sd
 PACOD_SITE_DOMAIN_SHARED=$site_domain_shared
-DEMO_WEBSITES=true
+DEMO_WEBSITES=$demo_websites
 DEMO_HOSTS=$cms.$sd
 DEMO_MINIMAL_HOSTS=$minimal.$sd
 DEMO_SPACE_HOSTS=$space.$sd
@@ -796,8 +925,8 @@ POSTGRES_DB=pacod
 POSTGRES_PASSWORD=$AP_DB_PASSWORD
 APP_ENV=development
 # Dev tokens (dev-token-<user>) let \`make verify\` run a chat turn without a browser. They need no
-# password, so only a stack kept on this machine (STACK_BIND a loopback address) has them.
-AUTH_ALLOW_DEV_TOKENS=$([ "$public" = true ] && echo false || echo true)
+# password, so only a demo stack kept on this machine (STACK_BIND a loopback address) has them.
+AUTH_ALLOW_DEV_TOKENS=$([ "$public" = true ] || [ "$mode" = production ] && echo false || echo true)
 APP_LOG_LEVEL=$log_level_upper
 APP_LOG_FORMAT=$log_format
 APP_SECRETS_KEY=$APP_SECRETS_KEY
@@ -806,12 +935,12 @@ AGENT_CLASSIFIER_MODEL=$AP_CLASSIFIER_MODEL
 TAVILY_API_KEY=
 LOOP_SCHEDULE_ENABLED=false
 LOOP_VERIFICATION_ENABLED=false
-SMTP_HOST=pacod-mailpit
-SMTP_PORT=1025
-SMTP_USERNAME=
-SMTP_PASSWORD=
-SMTP_USE_TLS=false
-SMTP_USE_SSL=false
+SMTP_HOST=$smtp_host
+SMTP_PORT=$smtp_port
+SMTP_USERNAME=$smtp_user
+SMTP_PASSWORD=$smtp_password
+SMTP_USE_TLS=$ap_smtp_tls
+SMTP_USE_SSL=$ap_smtp_ssl
 EMAIL_FROM_ADDRESS=app@$d
 APP_PUBLIC_BASE_URL=$(url app)
 SESSION_SECRET=$SESSION_SECRET
@@ -843,8 +972,27 @@ printf '%s\n' "$profiles" > "$state/profiles"
 # of a product that does not run is left out (compose.yml says so); the rest is copied as it is
 # (a comment may name another product's overlay). Its paths stay right: the Makefile runs compose
 # with pacod-stack as the project directory, which a relative path in a top-level file is read against.
+#
+# A deployment's overlays (README: Deployments) join the blocks: overlays/<product>.yml of the
+# deployment right after the stack's own in that product's path list (it changes the product's
+# services as the stack's overlay does), overlays/platform.yml after the shared layer, and
+# overlays/deployment.yml as an include of its own (services of the deployment's own). Their
+# paths are absolute; a relative path inside them is read against the first file of their block,
+# so they name their own files through ${STACK_CONFIG}.
 printf '%s\n' "$selected" > "$state/products"
-awk -v run=" $selected " '
+overlays=
+if [ -n "$deployment" ] && [ -d "$deployment/overlays" ]; then
+	for f in "$deployment"/overlays/*.yml; do
+		[ -f "$f" ] || continue
+		name=$(basename "$f" .yml)
+		case " id gw ap exporters cms kb bench broker agg platform deployment " in
+			*" $name "*) overlays="$overlays $name" ;;
+			*) echo "render-env: $f is no product's overlay (id, gw, ap, exporters, cms, kb, bench, broker, agg)," \
+				"platform.yml (the shared layer) or deployment.yml (services of the deployment's own)" >&2; exit 1 ;;
+		esac
+	done
+fi
+awk -v run=" $selected " -v extra=" $overlays " -v dir="$deployment/overlays" '
 	BEGIN { RS = ""; ORS = "\n\n" }
 	NR == 1 { print "# Generated by scripts/render-env.sh: compose.yml with the products stack.env runs (STACK_PRODUCTS).\n# Do not edit; edit compose.yml." }
 	{
@@ -858,7 +1006,26 @@ awk -v run=" $selected " '
 			}
 		}
 		if (product != "" && product != "exporters" && index(run, " " product " ") == 0) next
-		print
+		out = ""
+		for (i = 1; i <= n; i++) {
+			line = lines[i]
+			if (product != "" && line ~ /^[ \t]*-[ \t]+overlays\/[a-z]+\.yml[ \t]*$/ && index(extra, " " product " ")) {
+				indent = line
+				sub(/-.*/, "", indent)
+				line = line "\n" indent "- " dir "/" product ".yml"
+			} else if (line ~ /^[ \t]*-[ \t]+path:[ \t]+platform\.yml[ \t]*$/ && index(extra, " platform ")) {
+				indent = line
+				sub(/-.*/, "", indent)
+				line = indent "- path:\n" indent "    - platform.yml\n" indent "    - " dir "/platform.yml"
+			}
+			out = out (i > 1 ? "\n" : "") line
+		}
+		print out
+	}
+	END {
+		if (index(extra, " deployment ")) {
+			print "  # The deployment'"'"'s own services (README: Deployments).\n  - path: " dir "/deployment.yml\n    env_file: [.state/env/stack.env]"
+		}
 	}
 ' compose.yml > "$state/compose.yml"
 
@@ -877,6 +1044,43 @@ GEMINI_API_KEY=$GEMINI_API_KEY
 DEEPSEEK_API_KEY=$DEEPSEEK_API_KEY
 GLM_API_KEY=$GLM_API_KEY
 EOF
+
+# ---- the deployment's additions (README: Deployments) -------------------------------------------
+# The edge's variables for the deployment's own sites (its env/caddy.env; pacod-caddy's env_file).
+: > "$state/env/caddy.env"
+# env/<name>.env of the deployment, appended to .state/env/<name>.env: the last value of a name
+# wins, so the deployment changes any value above. ${NAME} in a value is filled in from the
+# rendered stack.env (stack.env, stack.local.env, the secrets, the credentials and every address
+# above); a name it does not hold stops the render. Lines starting with # are kept as they are.
+if [ -n "$deployment" ] && [ -d "$deployment/env" ]; then
+	set -a
+	. "$state/env/stack.env"
+	set +a
+	for src in "$deployment"/env/*.env; do
+		[ -f "$src" ] || continue
+		name=$(basename "$src" .env)
+		case " stack id id.container gw cms kb bench broker agg ap ap.container caddy " in
+			*" $name "*) ;;
+			*) echo "render-env: $src is not one of the rendered files (stack, id, id.container, gw, cms, kb," \
+				"bench, broker, agg, ap, ap.container, caddy)" >&2; exit 1 ;;
+		esac
+		{
+			printf '\n# ---- %s (the deployment'"'"'s, scripts/render-env.sh) ----\n' "$src"
+			awk '
+				/^[ \t]*#/ || !/\$\{/ { print; next }
+				{
+					line = $0; out = ""
+					while (match(line, /\$\{[A-Za-z_][A-Za-z0-9_]*\}/)) {
+						name = substr(line, RSTART + 2, RLENGTH - 3)
+						if (!(name in ENVIRON)) { printf "render-env: %s:%d: ${%s} is not set\n", FILENAME, NR, name > "/dev/stderr"; exit 1 }
+						out = out substr(line, 1, RSTART - 1) ENVIRON[name]
+						line = substr(line, RSTART + RLENGTH)
+					}
+					print out line
+				}' "$src"
+		} >> "$state/env/$name.env" || exit 1
+	done
+fi
 
 if [ "$selected" = "id $all_products" ]; then
 	echo "render-env: wrote .state/env/ (issuer $(url id))"

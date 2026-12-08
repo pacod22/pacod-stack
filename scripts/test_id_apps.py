@@ -204,6 +204,71 @@ class IdAppsTest(unittest.TestCase):
         self.assertIn("speaks for the product pacod, as the stack's clients do", said)
         self.assertIn("its tokens are for pacod-api", said)
 
+    # ---- a deployment's pacod-id.toml (README: Deployments) ----
+
+    def deployment(self, text: str) -> None:
+        path = self.home / "deployment-pacod-id.toml"
+        path.write_text(text)
+        old = id_apps.DEPLOYMENT
+        id_apps.DEPLOYMENT = path
+        self.addCleanup(setattr, id_apps, "DEPLOYMENT", old)
+
+    def merged(self) -> dict:
+        code, said = self.run_it()
+        self.assertEqual(code, 0, said)
+        return tomllib.loads((self.home / ".state" / "pacod-id.toml.new").read_text())
+
+    def test_a_deployment_changes_the_stacks_realm(self) -> None:
+        self.deployment(
+            '# The stack realm, as this platform runs it.\n[[realm]]\nname = "pacod"\nbrand = "kb"\n'
+            'self_signup = true\nterms_url = "https://example.com/terms"\n'
+            'google = { client_id = "${EXAMPLE_GOOGLE_CLIENT_ID}", secret_env = "PID_GOOGLE_SECRET_EXAMPLE" }\n'
+        )
+        data = self.merged()
+        realm = next(r for r in data["realm"] if r["name"] == "pacod")
+        self.assertEqual(realm["brand"], "kb")
+        self.assertIs(realm["self_signup"], True)
+        self.assertEqual(realm["terms_url"], "https://example.com/terms")
+        self.assertEqual(realm["google"]["secret_env"], "PID_GOOGLE_SECRET_EXAMPLE")
+        # The keys it does not set stay the stack's, and so do the clients.
+        self.assertEqual(realm["locales"], ["en", "bg", "de", "ru"])
+        self.assertIn("pacod-web", [c["id"] for c in data["client"]])
+        self.assertEqual(len(data["realm"]), 1)
+
+    def test_a_deployment_adds_realms_and_clients_that_bundles_may_use(self) -> None:
+        self.deployment(
+            '[[realm]]\nname = "second"\nissuer = "${SECOND_ISSUER}"\nbrand = "shop"\n'
+            'locales = ["en"]\ndefault_locale = "en"\nself_signup = true\n\n'
+            '[[client]]\nid = "second-web"\nrealm = "second"\nkind = "confidential"\n'
+            'secret_env = "SECOND_WEB_SECRET"\nredirect_uris = ["${SECOND_ORIGIN}/auth/callback"]\naudience = "pacod-api"\n'
+        )
+        self.bundle(clients=CLIENTS.replace('realm = "pacod"', 'realm = "second"', 1))
+        data = self.merged()
+        self.assertEqual([r["name"] for r in data["realm"]], ["pacod", "second"])
+        ids = [c["id"] for c in data["client"]]
+        self.assertEqual(ids[-3:], ["second-web", "example-ui", "example-service"])
+
+    def test_a_bundle_cannot_take_a_deployment_clients_secret(self) -> None:
+        self.deployment(
+            '[[client]]\nid = "second-web"\nrealm = "pacod"\nkind = "confidential"\n'
+            'secret_env = "EXAMPLE_UI_SECRET"\nredirect_uris = ["https://example.com/cb"]\naudience = "x"\n'
+        )
+        self.bundle()
+        self.refused("secret_env EXAMPLE_UI_SECRET is already set by the stack or a bundle")
+
+    def test_a_deployment_keeps_to_realms_and_clients(self) -> None:
+        for text, says in [
+            ('self_signup = true\n', "holds self_signup: [[realm]] and [[client]] tables alone"),
+            ('[server]\nport = 1\n', "holds server: [[realm]] and [[client]] tables alone"),
+            ('[[client]]\nid = "pacod-web"\nrealm = "pacod"\nkind = "public"\n', "client pacod-web is already the stack's"),
+            ('[[realm]]\nname = "pacod"\nbrand = "kb"\n[[realm]]\nname = "pacod"\nbrand = "cms"\n', "two [[realm]] tables named pacod"),
+            ('[[client]]\nid = "a"\nrealm = "pacod"\n[[client]]\nid = "a"\nrealm = "pacod"\n', "a realm or a client id appears twice"),
+            ('[[realm]]\nname = "pacod"\nbrand = "kb\n', "is not TOML"),
+        ]:
+            with self.subTest(text=text[:40]):
+                self.deployment(text)
+                self.refused(says)
+
     def test_a_back_channel_logout_and_an_open_secrets_file_are_warned_of(self) -> None:
         d = self.bundle(
             clients=CLIENTS.replace(

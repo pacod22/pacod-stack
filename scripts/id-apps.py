@@ -29,6 +29,17 @@ Rules it keeps, because one bad entry stops pacod-id for every product:
   deletions with the first: the last catalogue pushed wins), a back-channel logout address
   (pacod-id calls it from the stack's networks), a secrets.env that others may read.
 
+A deployment (README: Deployments) is the stack's own configuration, kept outside this checkout,
+and trusted as config/pacod-id.toml is. Its pacod-id.toml, which render-env.sh mounts at
+/deployment/pacod-id.toml, is merged before the bundles:
+
+- its [[realm]] named pacod (the stack's realm) changes that realm: each key it sets replaces the
+  stack's (brand, self_signup, terms_url, google, ...);
+- its other [[realm]] tables are realms of their own (another issuer host, another brand);
+- its [[client]] tables are added, to any realm, with ${...} as pacod-id fills them in (the
+  deployment's env/id.container.env holds their secrets);
+- nothing else: no other table, and no key outside one. A realm or a client id appears once.
+
 On a refusal nothing is written, and the running pacod-id keeps its configuration. Nothing
 secret is printed.
 
@@ -50,6 +61,12 @@ SECRET_NAME = re.compile(r"^[A-Z][A-Z0-9_]*_SECRET$")
 # At least 32 characters (pacod-id's minimum), and none that compose would read as anything else.
 SECRET_VALUE = re.compile(r"^[A-Za-z0-9._~+/=-]{32,}$")
 BASE = "config/pacod-id.toml"
+# The deployment's pacod-id.toml, where render-env.sh mounts it (absent without one).
+DEPLOYMENT = Path("/deployment/pacod-id.toml")
+# The stack's realm, which a deployment's [[realm]] of this name changes.
+STACK_REALM = "pacod"
+HEADER = re.compile(r"^\s*\[\[?\s*([A-Za-z0-9_.-]+)\s*\]\]?\s*(#.*)?$")
+KEY = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*=")
 
 
 class Refused(Exception):
@@ -98,11 +115,105 @@ def clients_of(data: dict[str, Any]) -> list[dict[str, Any]]:
     return [c for c in clients if isinstance(c, dict)] if isinstance(clients, list) else []
 
 
-def taken_by_stack(home: Path) -> Taken:
-    data = parse((home / BASE).read_text(), BASE)
+def blocks(text: str) -> list[tuple[str, list[str]]]:
+    """The text cut at its table headers: (header line, the lines up to the next one); the lines
+    before the first header come with the header ''."""
+    out: list[tuple[str, list[str]]] = [("", [])]
+    for line in text.splitlines():
+        if HEADER.match(line):
+            out.append((line, []))
+        else:
+            out[-1][1].append(line)
+    return out
+
+
+def realm_name(header: str, lines: list[str]) -> str | None:
+    if HEADER.match(header) is None or HEADER.match(header).group(1) != "realm":
+        return None
+    data = tomllib.loads("\n".join(lines))
+    return str(data.get("name")) if "name" in data else None
+
+
+def with_deployment(base: str, text: str, where: str) -> tuple[str, int]:
+    """The stack's configuration with the deployment's merged in, and how many clients it adds."""
+    data = parse(text, where)
+    other = sorted(set(data) - {"realm", "client"})
+    if other:
+        raise Refused(f"{where} holds {', '.join(other)}: [[realm]] and [[client]] tables alone")
+    stack = parse(base, BASE)
+    stack_realms = {str(r.get("name")) for r in stack.get("realm", []) if isinstance(r, dict)}
+    stack_ids = {str(c.get("id")) for c in clients_of(stack)}
+
+    change: list[str] | None = None
+    added: list[str] = []
+    for header, lines in blocks(text):
+        if not header:
+            if any(ln.strip() and not ln.lstrip().startswith("#") for ln in lines):
+                raise Refused(f"{where}: a key outside a table")
+            continue
+        try:
+            name = realm_name(header, lines)
+        except tomllib.TOMLDecodeError as e:
+            raise Refused(f"{where}: {header.strip()}: {e}") from e
+        if name == STACK_REALM:
+            if change is not None:
+                raise Refused(f"{where}: two [[realm]] tables named {STACK_REALM}")
+            change = [ln for ln in lines if not (KEY.match(ln) and KEY.match(ln).group(1) == "name")]
+        else:
+            if name is not None and name in stack_realms:
+                raise Refused(f"{where}: the realm {name} is already the stack's")
+            added.append(header + "\n" + "\n".join(lines).rstrip("\n") + "\n")
+    for c in clients_of(data):
+        if str(c.get("id")) in stack_ids:
+            raise Refused(f"{where}: client {c.get('id')} is already the stack's ({BASE})")
+
+    merged = base
+    if change is not None:
+        keys = {KEY.match(ln).group(1) for ln in change if KEY.match(ln)}
+        parts = blocks(base)
+        found = False
+        out: list[str] = []
+        for header, lines in parts:
+            if header and realm_name(header, lines) == STACK_REALM:
+                found = True
+                kept = [ln for ln in lines if not (KEY.match(ln) and KEY.match(ln).group(1) in keys)]
+                # After the realm's last key: the comments after it introduce the next table.
+                last = max((i for i, ln in enumerate(kept) if KEY.match(ln)), default=-1)
+                ours = ["# Changed by the deployment (STACK_DEPLOYMENT's pacod-id.toml):"]
+                ours += [ln for ln in change if ln.strip()]
+                lines = kept[: last + 1] + ours + kept[last + 1 :]
+            out.append("\n".join(([header] if header else []) + lines))
+        if not found:
+            raise Refused(f"{BASE} has no realm {STACK_REALM} for {where} to change")
+        merged = "\n".join(out).rstrip("\n") + "\n"
+    if added:
+        merged += (
+            "\n# ---- the deployment's realms and clients (STACK_DEPLOYMENT's pacod-id.toml) ----\n\n"
+            + "\n".join(added)
+        )
+
+    result = parse(merged, "the configuration with the deployment's")
+    if change is not None:
+        theirs = next(r for r in data["realm"] if r.get("name") == STACK_REALM)
+        ours = next(r for r in result["realm"] if r.get("name") == STACK_REALM)
+        if any(ours.get(k) != v for k, v in theirs.items()):
+            raise Refused(f"{where}: its realm {STACK_REALM} did not merge as written (a value over several lines?)")
+    names = [str(r.get("name")) for r in result.get("realm", []) if isinstance(r, dict)]
+    ids = [str(c.get("id")) for c in clients_of(result)]
+    if len(set(names)) != len(names) or len(set(ids)) != len(ids):
+        raise Refused(f"{where}: a realm or a client id appears twice")
+    if len(ids) != len(stack_ids) + len(clients_of(data)):
+        raise Refused(f"{where}: the merged configuration does not hold every client")
+    return merged, len(clients_of(data))
+
+
+def taken_by_stack(home: Path, base: str | None = None) -> Taken:
+    data = parse(base if base is not None else (home / BASE).read_text(), BASE)
     clients = clients_of(data)
     state = home / ".state" / "env"
     names = {*read_env(state / "id.container.env"), *read_env(state / "id.env")}
+    # The deployment's clients' secrets are the deployment's (its env/id.container.env).
+    names |= {str(c["secret_env"]) for c in clients if c.get("secret_env")}
     return Taken(
         realms=frozenset(str(r.get("name")) for r in data.get("realm", []) if isinstance(r, dict)),
         ids={str(c.get("id")): BASE for c in clients},
@@ -245,10 +356,13 @@ def main(argv: list[str]) -> int:
     found = apps.iterdir() if apps.is_dir() else iter(())
     dirs = sorted(d for d in found if d.is_dir() and not d.name.startswith("."))
     warn: list[str] = []
+    deployment_clients = None
     try:
-        taken = taken_by_stack(home)
-        bundles = [load(d, taken, warn) for d in dirs]
         base = (home / BASE).read_text()
+        if DEPLOYMENT.is_file():
+            base, deployment_clients = with_deployment(base, DEPLOYMENT.read_text(), "the deployment's pacod-id.toml")
+        taken = taken_by_stack(home, base)
+        bundles = [load(d, taken, warn) for d in dirs]
         merged = merge(base, bundles)
         expected = len(clients_of(parse(base, BASE))) + sum(len(b.clients) for b in bundles)
         if len(clients_of(parse(merged, "the merged configuration"))) != expected:
@@ -266,7 +380,10 @@ def main(argv: list[str]) -> int:
     head = "# Generated by scripts/id-apps.py from id-apps/*/secrets.env. Do not edit.\n"
     write(env_out, head + env, 0o600)
     shown = ", ".join(f"{b.app} ({len(b.clients)} clients)" for b in bundles)
-    print(f"id-apps: pacod-id takes the clients of id-apps/: {shown or 'none'}")
+    if deployment_clients is not None:
+        print(f"id-apps: pacod-id takes the deployment's configuration ({deployment_clients} clients)")
+    if bundles or deployment_clients is None:
+        print(f"id-apps: pacod-id takes the clients of id-apps/: {shown or 'none'}")
     return 0
 
 

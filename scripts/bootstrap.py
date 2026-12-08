@@ -135,6 +135,10 @@ ISSUER = os.environ["PACOD_ID_ISSUER"]
 # The products that run, by their overlays' names (render-env.sh); every one in an env file
 # rendered before STACK_PRODUCTS.
 PRODUCTS = set(os.environ.get("STACK_PRODUCTS", "id,gw,ap,cms,kb,bench,broker,agg").split(","))
+# A production stack (STACK_MODE, README: Production) keeps its gateway's configuration; a
+# deployment (STACK_DEPLOYMENT, mounted at /deployment) may bring one to import instead.
+PRODUCTION = os.environ.get("STACK_MODE") == "production"
+DEPLOYMENT_GW_CONFIG = Path("/deployment/gateway/platform-config.json")
 
 
 def product_runs(product: str) -> bool:
@@ -179,14 +183,24 @@ def account_named(listed: dict, name: str) -> dict | None:
 
 
 def gateway() -> gw.Api:
-    providers = gw.read_env(gw.PROVIDERS_ENV)
-    live = any(providers.get(v) for v in gw.PROVIDER_KEYS.values())
-    env = "live" if live else "dev"
-    say(f"gateway: {'real providers (a key is set in stack.local.env)' if live else 'the mock provider'}")
     # The admin token always comes the development way, through the bootstrap admin's sign-in at
     # pacod-id (the live way expects a token made by hand in the console).
-    api = gw.admin_api("dev", ADMIN_URL, ISSUER)
-    gw.import_config(api, Path(str(gw.CONFIG).format(env=env)))
+    if PRODUCTION:
+        # A production stack's gateway holds its own providers, models and prices (README:
+        # Production): nothing of pacod-ap's is imported over them, only the deployment's file.
+        api = gw.admin_api("dev", ADMIN_URL, ISSUER)
+        if DEPLOYMENT_GW_CONFIG.is_file():
+            say("gateway: the deployment's configuration (gateway/platform-config.json)")
+            gw.import_config(api, DEPLOYMENT_GW_CONFIG)
+        else:
+            say("gateway: a production stack's own configuration (nothing imported)")
+    else:
+        providers = gw.read_env(gw.PROVIDERS_ENV)
+        live = any(providers.get(v) for v in gw.PROVIDER_KEYS.values())
+        env = "live" if live else "dev"
+        say(f"gateway: {'real providers (a key is set in stack.local.env)' if live else 'the mock provider'}")
+        api = gw.admin_api("dev", ADMIN_URL, ISSUER)
+        gw.import_config(api, Path(str(gw.CONFIG).format(env=env)))
     gw.ensure_credentials(api, rotate=False)
     if hasattr(gw, "ensure_agents"):
         if hasattr(gw, "KEY_AGENTS") and not AP_NAMES_AGENTS:
@@ -762,7 +776,7 @@ def main() -> None:
     # from it (model_data).
     if api is not None and product_runs("agg"):
         aggregator()
-    if api is not None:
+    if api is not None and not PRODUCTION:
         model_data(api)
     say(f"done; credentials in .state/{OUT.name}")
 

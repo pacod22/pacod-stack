@@ -13,7 +13,8 @@ services:
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
       PGW_VALKEY_PASSWORD: ${PGW_VALKEY_PASSWORD}
       PGW_KEK: ${PGW_KEK}
-      PGW_KEK_ID: default
+      PGW_KEK_ID: ${PGW_KEK_ID:-default}
+      PGW_KEK_OLD: ${PGW_KEK_OLD:-}
       PGW_KEY_PEPPER: ${PGW_KEY_PEPPER}
       PGW_INTERNAL_TOKEN: ${PGW_INTERNAL_TOKEN}
       PGW_ID_CLIENT_SECRET: ${PGW_ID_CLIENT_SECRET}
@@ -41,7 +42,8 @@ services:
       DATABASE_URL: postgres://pacod_gw:${GW_DB_PASSWORD}@pacod-postgres:5432/pacod_gw
       PGW_VALKEY_PASSWORD: ${PGW_VALKEY_PASSWORD}
       PGW_KEK: ${PGW_KEK}
-      PGW_KEK_ID: default
+      PGW_KEK_ID: ${PGW_KEK_ID:-default}
+      PGW_KEK_OLD: ${PGW_KEK_OLD:-}
       PGW_KEY_PEPPER: ${PGW_KEY_PEPPER}
       PGW_INTERNAL_TOKEN: ${PGW_INTERNAL_TOKEN}
       # With PGW_AUTH=oidc the first admin is pacod-id's bootstrap admin; no local admin.

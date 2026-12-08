@@ -18,6 +18,11 @@ services:
       io.pacod.stack.id-config: ${STACK_ID_CONFIG_SUM}
     environment:
       PID_TRUSTED_PROXIES: private_ranges
+      # Its mail: the sink in a demo stack, stack.env's STACK_SMTP_HOST otherwise (render-env.sh);
+      # the user name and password come with id.container.env.
+      PID_SMTP_HOST: ${ID_SMTP_HOST}
+      PID_SMTP_PORT: ${ID_SMTP_PORT}
+      PID_SMTP_TLS: ${ID_SMTP_TLS}
       # pacod-id's app file keeps 0.0.0.0 for its port 26071, which the stack does not publish:
       # the internal listener listens on pacod-admin-net alone.
       PID_INTERNAL_LISTEN: pacod-id-internal:8071

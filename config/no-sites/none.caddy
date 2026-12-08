@@ -1,0 +1,2 @@
+# No deployment's sites: the edge imports this directory (config/Caddyfile) when stack.env's
+# configuration is the checkout's own, or the deployment has no caddy/ directory (README: Deployments).

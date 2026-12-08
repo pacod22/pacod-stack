@@ -130,7 +130,8 @@ Published beyond this machine (`STACK_BIND` not a loopback address), the stack c
 safe on a laptop: the mail viewer (it shows every reset and invitation link), Prometheus and
 Grafana (a viewer can query Prometheus through it) ask for the admin's email and password, the
 gateway console's `/grafana` answers 403, the home page does not name the admin, and the app's
-dev tokens (sign-in without a password) are off, so `make verify` skips its chat turn. The
+dev tokens (sign-in without a password) are off, so `make verify` skips its chat turn. The app runs
+in production mode (pacod-ap's `APP_ENV`). The
 products' own administration (pacod-ap's `/monitoring` included) is behind their sign-in as
 always.
 
@@ -391,14 +392,15 @@ data, not a showcase:
 | The nightly reset | at `STACK_RESET_TIME` | none: `STACK_RESET_TIME` must be empty; `make baseline` and `make reset` refuse |
 | Demo content | the CMS's demo websites; the app's starter facts and dev users (`make seed`) | none: `make seed` makes the app's tables only; `make cms-space` and `make cms-seed` refuse |
 | The app's dev tokens | on a stack kept on this machine | off |
+| The app's mode (pacod-ap's `APP_ENV`) | `development` on a stack kept on this machine, `production` when published | `production` |
 | Mail | the sink, `mail.<domain>` | `STACK_SMTP_HOST` (`make preflight` wants one): pacod-id and the app send through it |
 | The starter agent on pacod-broker | offered (`AP_BROKER_OFFER=platform`) | only what `AP_BROKER_OFFER` says (empty: nothing) |
 | `make clean` | asks y/N | refuses unless `YES=<STACK_DOMAIN>` |
 | `make preflight` | | also wants HTTPS with a real certificate, `STACK_ADMIN_PASSWORD` set, no reset |
 | The gateway's configuration | `make bootstrap` imports pacod-ap's (the mock provider, or the real ones with a key) and gives the mock providers their vendors | its own: only the deployment's `gateway/platform-config.json`, if it has one |
 
-The products' own modes (pacod-ap's `APP_ENV`, pacod-cms's Spring profile) stay as the stack
-renders them; a deployment changes them in its `env/ap.container.env` and `env/cms.env`.
+pacod-cms's own mode (its Spring profile) stays as the stack renders it; a deployment changes it in
+its `env/cms.env`, and can change the app's `APP_ENV` in its `env/ap.container.env`.
 **Taking over another installation's data.** `make init SECRETS_FROM=<file>` takes that
 installation's secrets, by the stack's names, before the first start: the keys that seal or hash
 stored data must be its own (`PID_KEK`, `PID_TOKEN_PEPPER`, `PGW_KEK`, `PGW_KEY_PEPPER`,

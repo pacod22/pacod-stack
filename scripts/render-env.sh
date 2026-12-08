@@ -275,6 +275,11 @@ case $STACK_BIND in
 	127.* | ::1 | localhost) public=false ;;
 	*) public=true ;;
 esac
+# pacod-ap runs as in development only on a demo stack kept on this machine, the one stack with dev
+# tokens (dev-token-<user>: admin, no password; `make verify` signs in with one for its chat turn).
+# pacod-ap accepts a dev token only when APP_ENV=development and AUTH_ALLOW_DEV_TOKENS=true, its two
+# locks: both follow this one value, so that a published or production stack has both shut.
+if [ "$public" = false ] && [ "$mode" != production ]; then ap_dev=true; else ap_dev=false; fi
 
 # The forwarders for applications on other machines (README: Applications on other machines):
 # a listener the stack keeps on pacod-admin-net, published on one address of this machine to the
@@ -926,10 +931,10 @@ EOF
 POSTGRES_USER=pacod
 POSTGRES_DB=pacod
 POSTGRES_PASSWORD=$AP_DB_PASSWORD
-APP_ENV=development
-# Dev tokens (dev-token-<user>) let \`make verify\` run a chat turn without a browser. They need no
-# password, so only a demo stack kept on this machine (STACK_BIND a loopback address) has them.
-AUTH_ALLOW_DEV_TOKENS=$([ "$public" = true ] || [ "$mode" = production ] && echo false || echo true)
+# The app's mode and its dev tokens: development, with dev tokens, only on a demo stack kept on this
+# machine. Anywhere else production: dev tokens refused, and ap-api's CORS kept to the app's origin.
+APP_ENV=$([ "$ap_dev" = true ] && echo development || echo production)
+AUTH_ALLOW_DEV_TOKENS=$ap_dev
 APP_LOG_LEVEL=$log_level_upper
 APP_LOG_FORMAT=$log_format
 APP_SECRETS_KEY=$APP_SECRETS_KEY

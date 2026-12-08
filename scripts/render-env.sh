@@ -1053,12 +1053,11 @@ EOF
 : > "$state/env/caddy.env"
 # env/<name>.env of the deployment, appended to .state/env/<name>.env: the last value of a name
 # wins, so the deployment changes any value above. ${NAME} in a value is filled in from the
-# rendered stack.env (stack.env, stack.local.env, the secrets, the credentials and every address
-# above); a name it does not hold stops the render. Lines starting with # are kept as they are.
+# rendered stack.env (the secrets, the credentials and every address above), read as compose reads
+# it: the rest of the line, one pair of surrounding quotes removed (no shell); a name it lacks is
+# taken from stack.env and stack.local.env as the render read them. A name neither holds stops the
+# render. Lines starting with # are kept as they are.
 if [ -n "$deployment" ] && [ -d "$deployment/env" ]; then
-	set -a
-	. "$state/env/stack.env"
-	set +a
 	for src in "$deployment"/env/*.env; do
 		[ -f "$src" ] || continue
 		name=$(basename "$src" .env)
@@ -1070,17 +1069,26 @@ if [ -n "$deployment" ] && [ -d "$deployment/env" ]; then
 		{
 			printf '\n# ---- %s (the deployment'"'"'s, scripts/render-env.sh) ----\n' "$src"
 			awk '
+				FNR == NR {
+					if (match($0, /^[A-Za-z_][A-Za-z0-9_]*=/)) {
+						v = substr($0, RLENGTH + 1)
+						if (v ~ /^'.*'$/ || v ~ /^".*"$/) v = substr(v, 2, length(v) - 2)
+						value[substr($0, 1, RLENGTH - 1)] = v
+					}
+					next
+				}
 				/^[ \t]*#/ || !/\$\{/ { print; next }
 				{
 					line = $0; out = ""
 					while (match(line, /\$\{[A-Za-z_][A-Za-z0-9_]*\}/)) {
 						name = substr(line, RSTART + 2, RLENGTH - 3)
-						if (!(name in ENVIRON)) { printf "render-env: %s:%d: ${%s} is not set\n", FILENAME, NR, name > "/dev/stderr"; exit 1 }
-						out = out substr(line, 1, RSTART - 1) ENVIRON[name]
+						if (!(name in value) && (name in ENVIRON)) value[name] = ENVIRON[name]
+						if (!(name in value)) { printf "render-env: %s:%d: ${%s} is not set\n", FILENAME, FNR, name > "/dev/stderr"; exit 1 }
+						out = out substr(line, 1, RSTART - 1) value[name]
 						line = substr(line, RSTART + RLENGTH)
 					}
 					print out line
-				}' "$src"
+				}' "$state/env/stack.env" "$src"
 		} >> "$state/env/$name.env" || exit 1
 	done
 fi

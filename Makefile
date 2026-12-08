@@ -27,6 +27,12 @@ export STACK_DEPLOYMENT
 CONFIG := $(if $(STACK_DEPLOYMENT),$(STACK_DEPLOYMENT),$(CURDIR))
 # Whether the rendered configuration is a production stack (STACK_MODE): `if $(production); then`.
 production = [ "$$(sed -n 's/^STACK_MODE=//p' .state/env/stack.env 2>/dev/null)" = production ]
+# The rendered stack.env into the shell, each value as compose reads it: the rest of the line, one
+# pair of surrounding quotes removed. Sourcing the file instead would run a value as shell (an
+# admin password with a space, a quote or a $ in it).
+LOAD_STACK_ENV = eval "$$(sed -e '/^[A-Za-z_][A-Za-z0-9_]*=/!d' -e "s/^\([^=]*\)='\(.*\)'$$/\1=\2/" \
+	-e 's/^\([^=]*\)="\(.*\)"$$/\1=\2/' -e "s/'/'\\\\''/g" \
+	-e "s/^\([A-Za-z_][A-Za-z0-9_]*\)=\(.*\)$$/export \1='\2'/" .state/env/stack.env)"
 # The targets a production stack refuses: they would put demo data over its own.
 NOT_IN_PRODUCTION = if $(production); then echo "$@: not on a production stack (STACK_MODE=production): it keeps its own data" >&2; exit 1; fi
 
@@ -333,7 +339,7 @@ scheduler: render reset-image
 	@if [ -d .state/baseline.lock ]; then \
 		echo "scheduler: a reset or baseline is running (docker logs pacod-stack-reset); try again when it is done" >&2; exit 1; fi
 	@docker rm -f pacod-stack-reset >/dev/null 2>&1 || true
-	@set -a; . .state/env/stack.env; set +a; \
+	@$(LOAD_STACK_ENV); \
 	if [ "$$STACK_RESET" != true ]; then \
 		if [ -n "$$STACK_RESET_TIME" ]; then echo "scheduler: no nightly reset until there is a baseline: make baseline"; fi; \
 		exit 0; fi; \
@@ -474,7 +480,7 @@ config: render
 	@$(COMPOSE) config -q && echo "config: the stack's compose files are valid"
 
 urls: render
-	@set -a; . .state/env/stack.env; set +a; \
+	@$(LOAD_STACK_ENV); \
 	on() { case ",$$STACK_PRODUCTS," in *,$$1,*) ;; *) return 1 ;; esac; }; \
 	echo ""; \
 	echo "pacod stack: $$STACK_URL_SCHEME://<name>.$$STACK_DOMAIN$${STACK_URL_PORT:+:$$STACK_URL_PORT}"; \

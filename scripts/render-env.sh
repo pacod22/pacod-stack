@@ -1080,7 +1080,8 @@ if [ -n "$deployment" ] && [ -d "$deployment/env" ]; then
 				FNR == NR {
 					if (match($0, /^[A-Za-z_][A-Za-z0-9_]*=/)) {
 						v = substr($0, RLENGTH + 1)
-						if (v ~ /^'.*'$/ || v ~ /^".*"$/) v = substr(v, 2, length(v) - 2)
+						# The program is in single quotes: a quote in it is written '"'"'.
+						if (v ~ /^'"'"'.*'"'"'$/ || v ~ /^".*"$/) v = substr(v, 2, length(v) - 2)
 						value[substr($0, 1, RLENGTH - 1)] = v
 					}
 					next

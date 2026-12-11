@@ -126,14 +126,15 @@ The variable names stay what each product already calls them; only their default
 | Component | Default address | Variables |
 |---|---|---|
 | pacod-id, internal | `http://pacod-id-internal:8071` (on `pacod-admin-net`) | ap `ID_INTERNAL_URL`, gw `PGW_ID_INTERNAL_URL`, cms and kb `PACOD_ID_INTERNAL_URL`, bench `BENCH_ID_INTERNAL_URL` |
-| pacod-gw, data plane | `http://pacod-gw:8080` | ap `GATEWAY_URL`, cms and kb `PACOD_GW_URL` |
+| pacod-gw, data plane | `http://pacod-gw:8080` | ap `GATEWAY_URL`, cms and kb `PACOD_GW_URL`, kb `KB_GATEWAY_URL` (with its levels) |
 | pacod-gw, management | `http://pacod-gw-admin:8081` (on `pacod-admin-net`) | ap `GATEWAY_ADMIN_URL`, gw `GATEWAY_API_URL`, `PGW_CORE_ADMIN_URL`, `GWB_GW_URL`, bench `BENCH_GW_ADMIN_URL` |
 | pacod-aggregator, catalogue | `http://pacod-aggregator:8150` | gw `PGW_AGGREGATOR_URL` |
 | pacod-aggregator, admin | `http://pacod-aggregator-admin:8151` (on `pacod-admin-net`) | agg `AGG_CONSOLE_API_URL`, `AGG_SERVER_URL` |
-| pacod-broker, public | `http://pacod-broker:8060` | gw `PGW_BROKER_URL`, `GWB_BROKER_URL`; ap `BROKER_URL`; cms `PACOD_BROKER_URL` |
+| pacod-broker, public | `http://pacod-broker:8060` | gw `PGW_BROKER_URL`, `GWB_BROKER_URL`; ap `BROKER_URL`; cms `PACOD_BROKER_URL`; kb `BROKER_URL`, `KB_ANNOUNCE_URL` |
 | pacod-broker, admin | `http://pacod-broker-admin:8061` (on `pacod-admin-net`) | broker `BROKER_CONSOLE_BROKERS` |
-| pacod-ap's MCP endpoint, as a gateway tool server | `http://ap-api:8000/mcp` | the gateway's tool server `pacod-ap` (scripts/bootstrap.py); reached under gw `PGW_TOOL_EGRESS_ALLOW_PRIVATE`, the tool servers' own egress list (`ap-api,gw-mock,gw-load-mock`), not `PGW_EGRESS_ALLOW_PRIVATE` |
-| PostgreSQL | `pacod-postgres:5432` | ap via `ap-pgbouncer`, kb `KB_DATABASE_HOST`, gw `DATABASE_URL`, id `PID_DATABASE_URL`, bench `DATABASE_URL` |
+| pacod-ap's MCP endpoint, as a gateway tool server | `http://ap-api:8000/mcp` | the gateway's tool server `pacod-ap` (scripts/bootstrap.py); reached under gw `PGW_TOOL_EGRESS_ALLOW_PRIVATE`, the tool servers' own egress list (`ap-api,gw-mock,gw-load-mock`, and `kb-api` with kb's levels), not `PGW_EGRESS_ALLOW_PRIVATE` |
+| pacod-kb's MCP endpoint (its levels), as a gateway tool server | `http://kb-api:8000/mcp` | a tool server an organisation registers; the same egress list |
+| PostgreSQL | `pacod-postgres:5432` | ap via `ap-pgbouncer`, kb `KB_DATABASE_HOST` and `KB_API_DB_HOST`, gw `DATABASE_URL`, id `PID_DATABASE_URL`, bench `DATABASE_URL` |
 | Qdrant | `http://pacod-qdrant:6333` | ap and kb `QDRANT_URL` |
 | Embeddings | `http://pacod-embeddings:8080` | ap `EMBEDDINGS_URL`; kb `EMBEDDINGS_URL` (unset: in-process model) |
 | Mail | `pacod-mailpit:1025` | `PID_SMTP_HOST`, `SMTP_HOST` |
@@ -210,6 +211,7 @@ root. Its standalone copies consume them, and so does the full stack: nothing is
 | pacod-gw | `pacod_gw` | `GW_DB_PASSWORD` |
 | pacod-ap | `pacod` | `AP_DB_PASSWORD` |
 | pacod-kb | `kb` | `KB_DATABASE_PASSWORD` |
+| pacod-kb's levels (kb-api) | `kb_api` | `KB_API_DB_PASSWORD` |
 | pacod-benchmark | `bench` | `BENCH_DB_PASSWORD` |
 | pacod-aggregator | `pacod_agg` | `AGG_DB_PASSWORD` |
 

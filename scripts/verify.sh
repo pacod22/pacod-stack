@@ -65,7 +65,7 @@ if [ "$(docker network inspect -f '{{.Internal}}' pacod-admin-net 2>/dev/null)" 
 else
 	report FAIL "pacod-admin-net is internal" "missing or with a route out"
 fi
-expected=" pacod-id pacod-gw gw-console gw-analytics gw-tester ap-frontend ap-api ap-admin-api cms-studio kb-ui bench-api bench-ui pacod-broker broker-console gw-broker pacod-aggregator agg-scraper agg-console "
+expected=" pacod-id pacod-gw gw-console gw-analytics gw-tester ap-frontend ap-api ap-admin-api cms-studio kb-ui kb-api bench-api bench-ui pacod-broker broker-console gw-broker pacod-aggregator agg-scraper agg-console "
 for e in $edges; do expected="$expected$e "; done
 others=
 for c in $(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' pacod-admin-net 2>/dev/null); do

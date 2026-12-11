@@ -56,6 +56,7 @@ need PID_DB_PASSWORD hex 16
 need GW_DB_PASSWORD hex 16
 need AP_DB_PASSWORD hex 16
 need KB_DATABASE_PASSWORD hex 16
+need KB_API_DB_PASSWORD hex 16
 need BENCH_DB_PASSWORD hex 16
 
 # pacod-id: the key-encryption key and the token pepper. The KEK's id is sealed into every value
@@ -123,6 +124,7 @@ need METRICS_VISITOR_SALT hex 24
 
 # pacod-kb.
 need PIPELINE_API_SECRET hex 32
+need PIPELINE_LEVELS_SECRET hex 32
 need UI_SESSION_SECRET hex 32
 
 # The first administrator's password, when stack.env leaves STACK_ADMIN_PASSWORD empty.

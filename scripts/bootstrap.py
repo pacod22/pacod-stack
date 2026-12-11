@@ -36,7 +36,8 @@ products already ship, pointed at the stack's files instead of a checkout's.
    page, the agents and the MCP server it announces); one holding broker.consumer for the CMS
    studio (CMS_BROKER_TOKEN: reputation and the broker's models on the installation screen);
    one holding broker.consumer for pacod-kb (KB_BROKER_TOKEN: its read-only Broker page, which
-   announces nothing);
+   announces nothing); with pacod-kb's levels, one holding broker.provider for kb-api
+   (KB_ANNOUNCE_TOKEN: what is published there for AI agents, each organisation's for itself);
    and broker.provisioner at the platform for the studio's provisioner account, with which the
    studio makes each organisation's own provider account when it first offers a website.
 
@@ -439,6 +440,10 @@ def broker(api: gw.Api | None) -> None:
     # pacod-kb only reads the broker (its Broker page), so its own account holds broker.consumer.
     if product_runs("kb"):
         mint("KB_BROKER_TOKEN", "pacod-stack kb broker", [("broker.consumer", "platform")])
+    # Its levels announce what they publish with an account of their own: kb-pipeline, which opens
+    # untrusted files, never has it.
+    if product_runs("kb") and "kb-levels" in os.environ.get("STACK_PROFILES", "").split(","):
+        mint("KB_ANNOUNCE_TOKEN", "pacod-stack kb announcer", [("broker.provider", "platform")])
     provisioner = gw.read_env(OUT).get("PACOD_ID_PROVISIONER_ACCOUNT")
     if provisioner and product_runs("cms"):
         session = session or IdSession(ident["PID_BOOTSTRAP_ADMIN_EMAIL"], ident["PID_BOOTSTRAP_ADMIN_PASSWORD"])

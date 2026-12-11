@@ -61,7 +61,7 @@ TOOLS_RUN = docker run --rm --network pacod-net --network pacod-admin-net --user
 	--env-file .state/env/stack.env -e AP_GW_AGENTS $(TOOLS)
 # The app's services that read the bootstrap's credentials (and the products' that read theirs).
 RECREATE := ap-api ap-admin-api ap-improvement-loop-worker ap-newsletter-worker cms-studio kb-pipeline \
-	bench-api pacod-gw pacod-aggregator
+	kb-api bench-api pacod-gw pacod-aggregator
 # A one-off CMS studio container running one of its commands (pacod-cms's STUDIO_CLI): no web
 # server, bootstrap, pacod-id or jobs.
 CMS_CLI = $(COMPOSE) run --rm --no-deps -T cms-studio --spring.main.web-application-type=none \

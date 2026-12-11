@@ -91,9 +91,11 @@ pg_live_counts() { # CONTAINER DB: the rows per table, named as pg_dump names th
 
 # The objects are made as the database's owner, as pacod-gw's own restore does: in the stack each
 # database belongs to its product's role, every object in it too, and nothing is granted to others.
+# pacod-db-init makes some products' tables before they first start (kb's): --clean takes those
+# out first, and the backup's take their place.
 pg_restore_db() { # CONTAINER DB OWNER DUMP
 	docker exec -i "$1" sh -c 'pg_restore -U "${POSTGRES_USER:-postgres}" -d "$1" --no-owner --no-acl --role="$2" \
-		--exit-on-error' sh "$2" "$3" < "$4"
+		--clean --if-exists --exit-on-error' sh "$2" "$3" < "$4"
 }
 
 # The restored rows against the dump's: prints each table that differs.
@@ -514,12 +516,13 @@ restore() {
 	[ -z "$(field qdrant-collection "$dir")" ] || compose up -d --wait pacod-qdrant > /dev/null
 	[ ! -f "$dir/mongo.archive.gz" ] || compose up -d --wait cms-mongo > /dev/null
 
-	# What this stack holds already: nothing, before its first start.
+	# What this stack holds already: nothing, before its first start. pacod-db-init has made some
+	# products' tables by now (kb's), so a database holds data only with rows in a table.
 	full=
 	for db in $(field postgres-db "$dir" | cut -d' ' -f1); do
 		[ "$(pg_q pacod-postgres postgres "SELECT count(*) FROM pg_database WHERE datname = '$db'")" = 1 ] ||
 			die "this stack has no database $db: does it run the product the backup's has it for?"
-		[ "$(pg_q pacod-postgres "$db" 'SELECT count(*) FROM pg_stat_user_tables')" = 0 ] || full="$full $db"
+		[ -z "$(pg_live_counts pacod-postgres "$db" | awk '$2 > 0')" ] || full="$full $db"
 	done
 	db=$(field clickhouse-db "$dir")
 	if [ -n "$db" ] && [ "$(ch_q gw-clickhouse "SELECT count() FROM system.tables WHERE database = '$db'")" != 0 ]; then

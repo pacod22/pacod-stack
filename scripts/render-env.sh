@@ -380,6 +380,10 @@ gw_admin_publish=$edge_publish gw_admin_port=$edge_port gw_admin_cidrs=$edge_cid
 # the stack's own, then those of applications on other machines (stack.env's
 # STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE): names, addresses or ranges, separated by commas.
 tool_egress=ap-api,gw-mock,gw-load-mock
+# pacod-kb's levels (kb-api), on request: what they publish for AI agents is a tool server too.
+kb_levels=false
+case ",$STACK_PROFILES," in *,kb-levels,*) kb_levels=true ;; esac
+if [ "$kb_levels" = true ]; then tool_egress=$tool_egress,kb-api; fi
 for e_host in $(printf %s "${STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE:-}" | tr ',' ' '); do
 	case $e_host in
 		*[!A-Za-z0-9.:/_-]*) echo "render-env: STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE names $e_host, which is not a host," \
@@ -843,9 +847,11 @@ PACOD_BROKER_TOKEN=${broker_token:-${CMS_BROKER_TOKEN:-}}
 EOF
 
 # ---- pacod-kb ---------------------------------------------------------------------------------
-# Its levels (kb-api), on request. Without them the pipeline gets no key for them either.
-kb_levels=false
-case ",$STACK_PROFILES," in *,kb-levels,*) kb_levels=true ;; esac
+# Without its levels (kb_levels, above) the pipeline gets no key for them either. kb-api announces
+# what is published there on the broker, as the account the bootstrap makes (broker.provider), with
+# the gateway's address, where agents read it: only while there is a broker.
+kb_announces=false
+if [ "$kb_levels" = true ] && { runs broker || [ -n "${STACK_BROKER_URL:-}" ]; }; then kb_announces=true; fi
 cat > "$state/env/kb.env" <<EOF
 QDRANT_MODE=server
 KB_STORAGE_BACKEND=database
@@ -863,6 +869,9 @@ CONTENT_SECURITY_LLM_MODEL=$KB_LLM_MODEL
 KB_API_URL=$([ "$kb_levels" = true ] && echo http://kb-api:8000)
 KB_API_DB_HOST=pacod-postgres
 $([ "$kb_levels" = true ] || echo PIPELINE_LEVELS_SECRET=)
+KB_ANNOUNCE_URL=$([ "$kb_announces" = true ] && echo "$broker_url")
+KB_ANNOUNCE_TOKEN=$([ "$kb_announces" = true ] && echo "${broker_token:-${KB_ANNOUNCE_TOKEN:-}}")
+KB_MCP_URL=$([ "$kb_announces" = true ] && echo "$(url gw)/mcp")
 LOG_LEVEL=$log_level
 LOG_FORMAT=$log_format
 EOF

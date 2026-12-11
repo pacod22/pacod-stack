@@ -319,7 +319,10 @@ product's data as it is.
   base (its corpus); without it the starter agent answers from its reference facts only. It is a
   ~10 GB image and may use 7 GiB of memory, so it wants 16 GiB for Docker.
 - `kb-levels` gives the knowledge base organisations, workspaces and private spaces: one more small
-  service, `kb-api` ([pacod-kb/docs/levels.md](../pacod-kb/docs/levels.md)).
+  service, `kb-api` ([pacod-kb/docs/levels.md](../pacod-kb/docs/levels.md)). What is published
+  there for AI agents is a tool server the gateway may reach, `http://kb-api:8000/mcp`
+  ([pacod-kb/docs/agents.md](../pacod-kb/docs/agents.md): registering it), and is announced on
+  pacod-broker while that runs.
 
 **The embedding backend is fixed at the first `make up`**: the stored vectors depend on it, so
 switching between `bge` and `hash` later needs `make clean`. The downloaded models live in the
@@ -484,8 +487,8 @@ When only some services are redeployed, a gateway release goes analytics first
 (`make redeploy S="gw-analytics pacod-gw"`; pacod-gw's runbook, section 6). An older analytics
 service does not know a newer core's records (the tool calls' `/ingest/tool-calls`), and the core
 keeps them in its spool until it does. Tool servers and remote agents are reached under an egress
-list of their own, `PGW_TOOL_EGRESS_ALLOW_PRIVATE` in [overlays/gw.yml](overlays/gw.yml): `ap-api`
-and the two mocks.
+list of their own, `PGW_TOOL_EGRESS_ALLOW_PRIVATE` in [overlays/gw.yml](overlays/gw.yml): `ap-api`,
+the two mocks, and `kb-api` with the knowledge base's levels.
 
 From the update that gave pacod-aggregator its two modes, a stack that reached the gateway keeps
 doing so, in gateway mode. A model saved on the aggregator's Settings before that is now the
@@ -577,7 +580,8 @@ pacod-demo before, the first `make up` copies the models over from the old `paco
   announces at `agents.`), the CMS studio one holding `broker.consumer` (`CMS_BROKER_TOKEN`), pacod-kb
   one holding only `broker.consumer` (`KB_BROKER_TOKEN`; it reads the broker and announces
   nothing, and reaches kb-pipeline as `BROKER_URL` and `BROKER_TOKEN` through `overlays/kb.yml`,
-  so it never gets pacod-ap's token; kb's admin **Broker** page shows it as the deployment's), and
+  so it never gets pacod-ap's token; kb's admin **Broker** page shows it as the deployment's; with
+  its levels, kb-api gets one of its own holding `broker.provider`, `KB_ANNOUNCE_TOKEN`), and
   all three connect to the address in `STACK_BROKER_URL` when stack.env sets one (with `STACK_BROKER_TOKEN`
   in stack.local.env replacing their accounts' tokens; empty for a broker in open mode), the stack's own otherwise;
   the studio's provisioner `broker.provisioner`, with which the studio makes each organisation's

@@ -130,9 +130,10 @@ The variable names stay what each product already calls them; only their default
 | pacod-gw, management | `http://pacod-gw-admin:8081` (on `pacod-admin-net`) | ap `GATEWAY_ADMIN_URL`, gw `GATEWAY_API_URL`, `PGW_CORE_ADMIN_URL`, `GWB_GW_URL`, bench `BENCH_GW_ADMIN_URL` |
 | pacod-aggregator, catalogue | `http://pacod-aggregator:8150` | gw `PGW_AGGREGATOR_URL` |
 | pacod-aggregator, admin | `http://pacod-aggregator-admin:8151` (on `pacod-admin-net`) | agg `AGG_CONSOLE_API_URL`, `AGG_SERVER_URL` |
-| pacod-broker, public | `http://pacod-broker:8060` | gw `PGW_BROKER_URL`, `GWB_BROKER_URL`; ap `BROKER_URL`; cms `PACOD_BROKER_URL` |
+| pacod-broker, public | `http://pacod-broker:8060` | gw `PGW_BROKER_URL`, `GWB_BROKER_URL`; ap `BROKER_URL`; cms `PACOD_BROKER_URL`; kb `BROKER_URL`, `KB_ANNOUNCE_URL` |
 | pacod-broker, admin | `http://pacod-broker-admin:8061` (on `pacod-admin-net`) | broker `BROKER_CONSOLE_BROKERS` |
-| pacod-ap's MCP endpoint, as a gateway tool server | `http://ap-api:8000/mcp` | the gateway's tool server `pacod-ap` (scripts/bootstrap.py); reached under gw `PGW_TOOL_EGRESS_ALLOW_PRIVATE`, the tool servers' own egress list (`ap-api,gw-mock,gw-load-mock`), not `PGW_EGRESS_ALLOW_PRIVATE` |
+| pacod-ap's MCP endpoint, as a gateway tool server | `http://ap-api:8000/mcp` | the gateway's tool server `pacod-ap` (scripts/bootstrap.py); reached under gw `PGW_TOOL_EGRESS_ALLOW_PRIVATE`, the tool servers' own egress list (`ap-api,gw-mock,gw-load-mock`, and `kb-api` with kb's levels), not `PGW_EGRESS_ALLOW_PRIVATE` |
+| pacod-kb's MCP endpoint (its levels), as a gateway tool server | `http://kb-api:8000/mcp` | a tool server an organisation registers; the same egress list |
 | PostgreSQL | `pacod-postgres:5432` | ap via `ap-pgbouncer`, kb `KB_DATABASE_HOST` and `KB_API_DB_HOST`, gw `DATABASE_URL`, id `PID_DATABASE_URL`, bench `DATABASE_URL` |
 | Qdrant | `http://pacod-qdrant:6333` | ap and kb `QDRANT_URL` |
 | Embeddings | `http://pacod-embeddings:8080` | ap `EMBEDDINGS_URL`; kb `EMBEDDINGS_URL` (unset: in-process model) |

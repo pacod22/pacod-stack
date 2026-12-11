@@ -128,9 +128,16 @@ ch_q() { # CONTAINER SQL
 	docker exec "$1" sh -c 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" -q "$1"' sh "$2"
 }
 
+# Rows per table as a query sees them. Most of pacod-gw's tables are ReplacingMergeTree: a background
+# merge drops the rows a later one replaced whenever it runs, in a restored copy too, so the stored
+# rows of the same data differ from one hour to the next. Those tables are counted with FINAL, which
+# a plain MergeTree refuses: it replaces nothing.
 ch_counts() { # CONTAINER DB
-	ch_q "$1" "SELECT name, total_rows FROM system.tables WHERE database = '$2' AND total_rows IS NOT NULL ORDER BY name" |
-		tr '\t' ' '
+	ch_q "$1" "SELECT name, engine FROM system.tables WHERE database = '$2' AND total_rows IS NOT NULL ORDER BY name" |
+		while IFS=$(printf '\t') read -r table engine; do
+			case $engine in *Replacing* | *Collapsing* | *Summing* | *Aggregating*) final=FINAL ;; *) final= ;; esac
+			echo "$table $(ch_q "$1" "SELECT count() FROM \`$2\`.\`$table\` $final")"
+		done
 }
 
 # BACKUP and RESTORE write to and read from /var/lib/clickhouse/backups (pacod-gw's clickhouse
@@ -559,14 +566,20 @@ restore() {
 		db=$(field clickhouse-db "$dir")
 		say "ClickHouse: $db"
 		ch_restore_db gw-clickhouse "$db" "$dir/clickhouse/$db.zip"
+		report "$db" "$(ch_compare gw-clickhouse "$db" "$dir/clickhouse/$db.counts")"
 	fi
 	if [ -n "$(field qdrant-collection "$dir")" ]; then
-		say "Qdrant: $(field qdrant-collection "$dir" | wc -l | tr -d ' ') collections"
+		say "Qdrant"
 		qdrant_restore pacod-net pacod-qdrant
+		expected=$(mktemp)
+		field qdrant-collection "$dir" > "$expected"
+		report "$(wc -l < "$expected" | tr -d ' ') collections" "$(qdrant_compare pacod-net pacod-qdrant "$expected")"
+		rm -f "$expected"
 	fi
 	if [ -f "$dir/mongo.archive.gz" ]; then
 		say "MongoDB"
 		mongo_restore cms-mongo "$dir/mongo.archive.gz"
+		report "$(wc -l < "$dir/mongo.counts" | tr -d ' ') collections" "$(mongo_compare cms-mongo "$dir/mongo.counts")"
 	fi
 	for v in $(field volume "$dir" | cut -d' ' -f1); do
 		if [ "$v" = cms-storage ]; then
@@ -588,7 +601,8 @@ restore() {
 		rm -rf "$state/broker"
 		cp -R "$dir/state/broker" "$state/broker"
 	fi
-	[ "$differs" = 0 ] || die "a restored database differs from the backup's counts (above)"
+	[ "$differs" = 0 ] || die "everything is restored, but a part differs from the backup's counts (above). A count" \
+		"taken while the stack wrote (ClickHouse, Qdrant) can differ by what came in meanwhile; a dump's cannot"
 	say "restored the backup of $(field taken "$dir"). Now: make up, then make verify"
 }
 

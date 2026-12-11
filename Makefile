@@ -130,6 +130,8 @@ up: preflight network tools init render prune
 	@$(MAKE) --no-print-directory google
 	@$(MAKE) --no-print-directory scheduler
 	@$(MAKE) --no-print-directory urls
+	@# Last, to be read: the images found older than their code (a pull since; scripts/stale-images.sh).
+	@sh scripts/stale-images.sh check up
 
 run: up
 
@@ -144,8 +146,9 @@ start: network render prune
 	@$(ID_CHECK)
 	$(COMPOSE) up -d --remove-orphans --no-build $(WAIT)
 	@$(MAKE) --no-print-directory urls
+	@sh scripts/stale-images.sh check start
 
-redeploy: network render
+redeploy: network tools render
 	@test -n "$(S)" || { echo 'usage: make redeploy S="<service> [<service>...]"' >&2; exit 1; }
 	@sh scripts/build.sh $(S)
 	@# pacod-gw's order (its runbook, section 6): the analytics service before the core, so that it

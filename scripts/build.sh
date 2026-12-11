@@ -9,7 +9,9 @@
 #   sh scripts/build.sh --missing        only images that are not here: make up, which never
 #                                        rebuilds an image it finds
 #
-# Only the products that run (stack.env's STACK_PRODUCTS): the Makefile's COMPOSE.
+# Only the products that run (stack.env's STACK_PRODUCTS): the Makefile's COMPOSE. Each image built
+# is recorded with the commit of its code (scripts/stale-images.sh, which make up and make start ask
+# about the images they find).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -28,6 +30,7 @@ fi
 # Images already looked at. config --images names a service's dependencies too, and config
 # --services lists dependencies first, so what is new here is the service's own image.
 seen=
+built=
 for service in ${*:-$(compose config --services)}; do
 	if [ -n "$missing" ]; then
 		absent=
@@ -43,4 +46,6 @@ for service in ${*:-$(compose config --services)}; do
 		[ -n "$absent" ] || continue
 	fi
 	compose build "$service"
+	built="$built $service"
 done
+[ -z "$built" ] || sh scripts/stale-images.sh record $built

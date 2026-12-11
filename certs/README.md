@@ -29,6 +29,7 @@ docker restart pacod-caddy     # a running stack; `make up` does the same on its
 Neither file is committed (`.gitignore`): the key must never be. On Linux, the edge runs as
 root without the capability to bypass file permissions, so the key must be readable by root as
 root itself: owned by root (`sudo chown root:root demo.pacod.io.key`, mode 600), or mode 644.
+`make preflight` checks both files for that, and leaves a key it cannot read itself unopened.
 
 ## Another directory
 

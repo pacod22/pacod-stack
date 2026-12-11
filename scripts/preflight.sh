@@ -171,12 +171,31 @@ if [ -n "$cert$key" ]; then
 		bad "set both STACK_TLS_CERT and STACK_TLS_KEY in stack.env, or neither (plain HTTP)"
 	elif [ ! -f "$certs/$cert" ] || [ ! -f "$certs/$key" ]; then
 		bad "$certs/$cert and $certs/$key must exist, and the user who runs make must reach them: the HTTPS certificate and its key (certs/README.md)"
-	elif ! grep -q -- '-----BEGIN CERTIFICATE-----' "$certs/$cert" || ! grep -q -- '-----BEGIN .*PRIVATE KEY-----' "$certs/$key"; then
+	# A key the user who runs make cannot read is not looked into: on Linux it is root's, mode 600,
+	# as certs/README.md says (only the edge reads it).
+	elif ! grep -q -- '-----BEGIN CERTIFICATE-----' "$certs/$cert" ||
+		{ [ -r "$certs/$key" ] && ! grep -q -- '-----BEGIN .*PRIVATE KEY-----' "$certs/$key"; }; then
 		bad "$certs/$cert or $certs/$key is not PEM (a certificate, an unencrypted private key)"
 	elif grep -q '^PLACEHOLDER' "$certs/$cert"; then
 		warn "$certs/$cert is the self-signed placeholder: browsers warn and the products' sign-in fails until the real certificate is there"
-	else
+	elif [ -r "$certs/$key" ]; then
 		ok "certificate $certs/$cert"
+	else
+		ok "certificate $certs/$cert (its key not read here: root's, for the edge alone)"
+	fi
+	# What counts is that the edge reads both: on Linux it runs as root without the capability to
+	# bypass file permissions (cap_drop ALL), so only root's bits as owner, as group or as others
+	# count. Not where Docker's root is not the host's (rootless, userns-remap), nor through Docker
+	# Desktop's file sharing (macOS, Windows), which does not apply them.
+	if [ "$(uname -s)" = Linux ] && ! docker info --format '{{json .SecurityOptions}}' 2>/dev/null | grep -q -E 'rootless|userns'; then
+		for f in "$cert" "$key"; do
+			[ -n "$f" ] && [ -f "$certs/$f" ] || continue
+			set -- $(stat -L -c '%u %g %a' "$certs/$f")
+			mode=$((0$3))
+			if [ "$1" = 0 ]; then can=$((mode & 0400)); elif [ "$2" = 0 ]; then can=$((mode & 0040)); else can=$((mode & 0004)); fi
+			[ "$can" != 0 ] ||
+				bad "$certs/$f: the edge cannot read it (root without the capability to bypass file permissions): sudo chown root:root $certs/$f, mode 600, or chmod 644 it (certs/README.md)"
+		done
 	fi
 	# The one certificate serves every site: the stack's (*.STACK_DOMAIN) and the websites'
 	# (*.STACK_SITE_DOMAIN), those only with the CMS (STACK_PRODUCTS: no other product brings it, so

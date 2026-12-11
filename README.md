@@ -426,7 +426,7 @@ everything gets a manifest and checksums (scripts/backup.sh lists the files):
 | Part | How |
 |---|---|
 | PostgreSQL | `pg_dump -Fc` of every database with tables, and each table's row count from the dump |
-| The gateway's analytics (ClickHouse) | its `BACKUP DATABASE`, as pacod-gw's own backup does |
+| The gateway's analytics (ClickHouse) | its `BACKUP DATABASE`, as pacod-gw's own backup does, and each table's rows as a query sees them (`FINAL`: merges drop replaced rows at any time) |
 | Qdrant | a snapshot of each collection |
 | The CMS's MongoDB and files | `mongodump`, and `.state/cms/storage` |
 | Every other data volume | a tar archive (pacod-kb's files, the broker's state, pacod-ap's documents, ...) |
@@ -469,9 +469,12 @@ make up && make verify
 - while any product runs;
 - when the stack holds data already (`FORCE=1` replaces it).
 
-Then it starts the databases only, restores each part, and compares the restored rows with the
-backup's. Each database is restored as its product's role, as pacod-gw's restore does. `make up`
-then starts everything, and the products bring their schemas up to their own release. When
+Then it starts the databases only, restores each part, and compares the restored rows, points
+and documents with the backup's counts. Each database is restored as its product's role, as
+pacod-gw's restore does; the tables pacod-db-init makes before a product's first start are
+replaced by the backup's. `make up` then starts everything, and the products bring their schemas
+up to their own release. On a demo stack, that first `make up` keeps the restored data as the
+baseline. When
 something was written while the backup ran, pacod-kb's search can lack a document its database has:
 pacod-kb's `rebuild` of every project fixes it.
 

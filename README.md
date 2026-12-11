@@ -463,6 +463,7 @@ After pulling this repository and the eight products:
 
 ```sh
 make build      # make up builds only missing images: without this the old ones keep running
+                # (make up and make start name those built before their code's last commit)
 make up         # also makes any secret a new release needs (pacod-gw's PGW_VALKEY_PASSWORD)
 make reset      # the original data, migrated by the new releases...
 make baseline   # ...kept as the state every nightly reset returns to
@@ -643,6 +644,7 @@ pacod-demo before, the first `make up` copies the models over from the old `paco
 | `preflight: ../pacod-<repo>/... is missing`, or `is a directory where ../pacod-<repo> has a file`; or `pacod-caddy` exits at start with nothing on the terminal | A sibling checkout is older than the stack, so a file the stack mounts from it is not there. Compose then mounts an empty directory in its place, and the service reading it fails, saying why only in its log (`docker logs pacod-caddy`: "Could not import ...: is a directory"). Run what the preflight's line says: remove a directory it names (`sudo rmdir`, as Docker made it); restore a file the checkout's git has but the disk lacks (`git -C ../pacod-<repo> checkout -- <path>`, as no pull brings that back); or pull a checkout that is older, whose branch and commit it names (if the pull says up to date, `git -C ../pacod-<repo> status` says why). Then `make up`. |
 | `up` stops with a container unhealthy | `make status`, then `make logs S=<service>`. A first start downloads models; `make up` again continues. |
 | A model download reports "Not enough free disk space", or PostgreSQL fails to write | Docker's own disk is full (Docker Desktop: Settings, Resources, disk usage limit). `docker system df` shows what uses it; `docker builder prune` frees the build cache without touching images or data. |
+| `up: these images were built before the last commit to their code` (or `start:`) | The checkouts were pulled since those images were built, and `make up` builds only missing images, so their containers run the older code. Run the `make redeploy S="..."` it prints, or `make build` and `make up`. Where the commit did not touch what an image holds (a context is often a whole repository), the rebuild comes from the build cache, and the warning stops (`.state/images` records the commit each image was built at). |
 | `make build` stops with `Error 255` | The kernel killed compose: the machine ran out of memory (`journalctl -k \| grep -i 'out of memory'`). Builds run one service at a time, but a Rust build beside a running stack can still be too much: add swap, or `make down` first. |
 | Containers exit with code 137 | Docker ran out of memory: give it more (Docker Desktop: Settings, Resources) or set `EMBEDDINGS_BACKEND=hash`. |
 | `init: .state/secrets.env is missing but the stack's volumes exist` | The data needs the secrets that were deleted: `make clean`, then `make up`. |

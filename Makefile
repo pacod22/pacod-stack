@@ -17,7 +17,8 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
 
-# The deployment directory: its stack.env, stack.local.env, certs/ and additions to the products.
+# The deployment directory: its stack.env, stack.local.env, certs/ (or stack.env's STACK_CERTS_DIR)
+# and additions to the products.
 # Given once, the stack remembers it (.state/deployment, written when the secrets are made);
 # empty: this checkout's own stack.env (the demo).
 STACK_DEPLOYMENT ?= $(shell sed -n '/^\//p' .state/deployment 2>/dev/null)
@@ -81,7 +82,8 @@ HF_CACHE_OLD := pacod-demo_pacod-hf-cache
 
 .PHONY: help up run start redeploy restart verify down stop clean remove build status ps logs urls bootstrap \
 	preflight network tools init render seed hosts config shots cms-space cms-seed \
-	baseline first-baseline reset scheduler reset-image google prune migrate id-check test dc
+	baseline first-baseline reset scheduler reset-image google prune migrate id-check test dc \
+	backup backup-test restore
 
 help:
 	@echo "pacod full stack (configuration: stack.env)"
@@ -103,6 +105,9 @@ help:
 	@echo "  make build     rebuild the images from the eight checkouts, one at a time"
 	@echo "  make bootstrap redo the cross-product credentials (after adding a provider key)"
 	@echo "  make baseline  keep the data as it is now as the state every reset returns to"
+	@echo "  make backup BACKUP_DIR=<dir> [KEEP=<n>]   copy the data while the stack runs (README: Backups)"
+	@echo "  make backup-test FROM=<backup>   restore each part into throwaway containers and count it"
+	@echo "  make restore FROM=<backup>       into a new stack, before its first start (after make init SECRETS_FROM=...)"
 	@echo "  make cms-space create the CMS's Starward website (magazine design) on a stack without it"
 	@echo "  make cms-seed SITE=<id> [DEMO=space]   the demo content into a CMS website without articles"
 	@echo "  make google    write Starward's Google settings (stack.env) into the CMS again"
@@ -129,6 +134,8 @@ up: preflight network tools init render prune
 	@$(MAKE) --no-print-directory google
 	@$(MAKE) --no-print-directory scheduler
 	@$(MAKE) --no-print-directory urls
+	@# Last, to be read: the images found older than their code (a pull since; scripts/stale-images.sh).
+	@sh scripts/stale-images.sh check up
 
 run: up
 
@@ -143,8 +150,9 @@ start: network render prune
 	@$(ID_CHECK)
 	$(COMPOSE) up -d --remove-orphans --no-build $(WAIT)
 	@$(MAKE) --no-print-directory urls
+	@sh scripts/stale-images.sh check start
 
-redeploy: network render
+redeploy: network tools render
 	@test -n "$(S)" || { echo 'usage: make redeploy S="<service> [<service>...]"' >&2; exit 1; }
 	@sh scripts/build.sh $(S)
 	@# pacod-gw's order (its runbook, section 6): the analytics service before the core, so that it
@@ -323,6 +331,25 @@ first-baseline:
 	if [ -f .state/baseline-pending ] && { ! $(call runs,cms) || sh scripts/baseline.sh wait-cms; }; then \
 		$(MAKE) --no-print-directory baseline && rm -f .state/baseline-pending; fi
 
+# ---- backups (scripts/backup.sh, README: Backups) ------------------------------------------------
+#
+# A copy of the data while the stack runs: each database by its own tool, the other volumes as
+# archives, the bootstrap's credentials. The secrets (.state/secrets.env) and the deployment's
+# stack.local.env are not in it: they are kept elsewhere, and make restore takes them through
+# make init SECRETS_FROM=. BACKUP_DIR and FROM: absolute, or relative to this checkout.
+
+backup: tools reset-image
+	@sh scripts/backup.sh save "$(if $(BACKUP_DIR),$(abspath $(BACKUP_DIR)))" "$(KEEP)"
+
+backup-test: tools reset-image
+	@sh scripts/backup.sh test "$(if $(FROM),$(abspath $(FROM)))"
+
+restore: tools reset-image
+	@test -f .state/secrets.env || { echo "restore: this stack has no secrets yet. First:" \
+		"make init SECRETS_FROM=<the kept copy of the old stack's .state/secrets.env>" >&2; exit 1; }
+	@$(MAKE) --no-print-directory network render
+	@FORCE="$(FORCE)" sh scripts/backup.sh restore "$(if $(FROM),$(abspath $(FROM)))"
+
 reset: init render prune reset-image
 	@$(NOT_IN_PRODUCTION)
 	@sh scripts/baseline.sh restore
@@ -331,9 +358,9 @@ reset: init render prune reset-image
 
 # The scheduler's container, made again on every make up (the time may have changed): outside the
 # compose project, since a reset stops the project; as the user who runs make, with the socket's
-# group; and with the checkout (and the log directory, which may lie elsewhere) at their own paths,
-# so that the make, compose and docker run it starts hand Docker the host's paths. Off with no
-# STACK_RESET_TIME, and until there is a baseline (render-env.sh's STACK_RESET).
+# group; and with the checkout (and the log and certificates' directories, which may lie elsewhere)
+# at their own paths, so that the make, compose and docker run it starts hand Docker the host's
+# paths. Off with no STACK_RESET_TIME, and until there is a baseline (render-env.sh's STACK_RESET).
 scheduler: render reset-image
 	@# Never in the middle of a reset: killed there, it would leave the stack stopped.
 	@if [ -d .state/baseline.lock ]; then \
@@ -350,6 +377,7 @@ scheduler: render reset-image
 		-e HOME=/tmp -e TZ="$$STACK_RESET_TIMEZONE" -e RESET_AT="$$STACK_RESET_TIME" \
 		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v "$(abspath $(CURDIR)/..):$(abspath $(CURDIR)/..)" -v "$$STACK_LOG_DIR:$$STACK_LOG_DIR" \
+		-v "$$STACK_CERTS_DIR:$$STACK_CERTS_DIR:ro" \
 		-w "$(CURDIR)" $(RESET) sh scripts/reset-scheduler.sh >/dev/null; \
 	echo "scheduler: the stack resets every day at $$STACK_RESET_TIME $$STACK_RESET_TIMEZONE (docker logs pacod-stack-reset)"
 

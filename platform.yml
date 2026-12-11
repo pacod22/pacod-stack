@@ -156,7 +156,8 @@ services:
       - ../pacod-aggregator/platform/caddy/agg.caddy:/etc/caddy/sites/agg.caddy:ro
       - ./home:/srv/home:ro
       # The certificate and key that stack.env names (STACK_TLS_CERT, STACK_TLS_KEY), and those of a
-      # deployment's own sites: the deployment's certs/, else this checkout's (STACK_CERTS_DIR).
+      # deployment's own sites: the directory stack.env's STACK_CERTS_DIR names, else the
+      # deployment's certs/, else this checkout's (STACK_CERTS_DIR, as render-env.sh resolves it).
       - ${STACK_CERTS_DIR}:/etc/caddy/tls:ro
       # A deployment's own sites (its caddy/), else config/no-sites (STACK_DEPLOYMENT_SITES).
       - ${STACK_DEPLOYMENT_SITES}:/etc/caddy/deployment:ro

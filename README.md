@@ -376,7 +376,7 @@ What a deployment directory holds (only `stack.env` is required):
 | File | What it does |
 |---|---|
 | `stack.env`, `stack.local.env` | the configuration, as this checkout's two files (`stack.env.example` lists every name); `stack.local.env` keeps the secrets out of the deployment's repository |
-| `certs/` | the certificates, in place of this checkout's `certs/`: `STACK_TLS_CERT`'s and those of the deployment's own sites (mounted at `/etc/caddy/tls`) |
+| `certs/` | the certificates, in place of this checkout's `certs/`: `STACK_TLS_CERT`'s and those of the deployment's own sites (mounted at `/etc/caddy/tls`). Another directory: its `STACK_CERTS_DIR` ([certs/](certs/README.md#another-directory)) |
 | `caddy/*.caddy` | the deployment's own sites on the edge: its other domains, its redirects. Other files there (not `*.caddy`) can be imported by those sites or by a product's hook (`/etc/caddy/deployment/<file>`) |
 | `pacod-id.toml` | merged into pacod-id's configuration before the bundles of `id-apps/`: its `[[realm]]` named `pacod` changes the stack's realm (each key it sets: `brand`, `self_signup`, `terms_url`, `google`, ...), its other realms and its clients are added. Trusted as the stack's own file is: `${...}` and sign-ups are allowed |
 | `env/<name>.env` | appended to the rendered `.state/env/<name>.env` (`stack`, `id`, `id.container`, `gw`, `ap`, `ap.container`, `cms`, `kb`, `bench`, `broker`, `agg`, or `caddy` for the edge): the last value of a name wins, so it changes any setting the stack renders. `${NAME}` in a value is filled in from the rendered `stack.env` (its own `stack.env` and `stack.local.env` included); a name that is not there stops the render |
@@ -423,6 +423,68 @@ stored data must be its own (`PID_KEK`, `PID_TOKEN_PEPPER`, `PGW_KEK`, `PGW_KEY_
 home page. `make dc ARGS="..."` runs docker compose on the stack's project, for what the targets
 here do not do (a deployment restoring its data before the first start:
 `make dc ARGS="up -d --wait pacod-postgres"`).
+
+### Backups
+
+```sh
+make backup BACKUP_DIR=/srv/backups/stack KEEP=14   # while the stack runs; nothing stops
+make backup-test FROM=/srv/backups/stack/<time>      # restores each part into throwaway containers
+```
+
+`make backup` writes `BACKUP_DIR/<UTC time>/`. Each store is copied with its own tool, and
+everything gets a manifest and checksums (scripts/backup.sh lists the files):
+
+| Part | How |
+|---|---|
+| PostgreSQL | `pg_dump -Fc` of every database with tables, and each table's row count from the dump |
+| The gateway's analytics (ClickHouse) | its `BACKUP DATABASE`, as pacod-gw's own backup does |
+| Qdrant | a snapshot of each collection |
+| The CMS's MongoDB and files | `mongodump`, and `.state/cms/storage` |
+| Every other data volume | a tar archive (pacod-kb's files, the broker's state, pacod-ap's documents, ...) |
+| The bootstrap's credentials | `.state/bootstrap.env` and `.state/broker/` |
+
+- **Not in it, on purpose:**
+  - `.state/secrets.env`: the keys that seal what the databases keep (`PID_KEK`, `PGW_KEK`, ...),
+    the peppers and the passwords;
+  - the deployment's `stack.local.env` (provider keys, SMTP) and `certs/`.
+
+  Together with a backup they open every stored credential; apart, neither does. Keep a copy of
+  them elsewhere, and copy `secrets.env` again after an update that adds a secret. The manifest
+  holds each secret's fingerprint (sixteen hex characters of its SHA-256), never the value.
+- **Not in it either:**
+  - caches and sessions (Redis, Valkey, kb-ui's sessions: people sign in again);
+  - the models, metrics, logs, the edge's data and the gateway's spool.
+- **`BACKUP_DIR`** must be outside this checkout and the deployment. A backup holds every entry,
+  document and account in clear text: copy it off the machine encrypted.
+- **`KEEP=<n>`** removes all but the newest `n` backups there afterwards.
+- **One part at a time.** The parts are taken seconds apart, and what is written meanwhile can be
+  in one and not another. A PostgreSQL dump is consistent in itself.
+- **`make backup-test`** checks what a backup holds without touching the stack. It checks the
+  checksums, then restores each part into a container of the image the stack ran, on a network of
+  its own that reaches nothing. It compares the rows, points, documents and files with the backup's
+  counts, and removes the containers.
+
+**Restoring**, into a new stack before its first start (a new server, or after `make clean`):
+
+```sh
+make init STACK_DEPLOYMENT=<dir> SECRETS_FROM=<the kept copy of .state/secrets.env>
+make restore FROM=<backup>
+make up && make verify
+```
+
+`make restore` checks the backup before it changes anything, and refuses:
+
+- when the checksums do not match;
+- when `STACK_DOMAIN` is not the backup's;
+- when a secret differs from the backup's fingerprint (it names the secret);
+- while any product runs;
+- when the stack holds data already (`FORCE=1` replaces it).
+
+Then it starts the databases only, restores each part, and compares the restored rows with the
+backup's. Each database is restored as its product's role, as pacod-gw's restore does. `make up`
+then starts everything, and the products bring their schemas up to their own release. When
+something was written while the backup ran, pacod-kb's search can lack a document its database has:
+pacod-kb's `rebuild` of every project fixes it.
 
 ## Applications on other machines
 
@@ -474,6 +536,7 @@ After pulling this repository and the eight products:
 
 ```sh
 make build      # make up builds only missing images: without this the old ones keep running
+                # (make up and make start name those built before their code's last commit)
 make up         # also makes any secret a new release needs (pacod-gw's PGW_VALKEY_PASSWORD)
 make reset      # the original data, migrated by the new releases...
 make baseline   # ...kept as the state every nightly reset returns to
@@ -655,12 +718,14 @@ pacod-demo before, the first `make up` copies the models over from the old `paco
 | `preflight: ../pacod-<repo>/... is missing`, or `is a directory where ../pacod-<repo> has a file`; or `pacod-caddy` exits at start with nothing on the terminal | A sibling checkout is older than the stack, so a file the stack mounts from it is not there. Compose then mounts an empty directory in its place, and the service reading it fails, saying why only in its log (`docker logs pacod-caddy`: "Could not import ...: is a directory"). Run what the preflight's line says: remove a directory it names (`sudo rmdir`, as Docker made it); restore a file the checkout's git has but the disk lacks (`git -C ../pacod-<repo> checkout -- <path>`, as no pull brings that back); or pull a checkout that is older, whose branch and commit it names (if the pull says up to date, `git -C ../pacod-<repo> status` says why). Then `make up`. |
 | `up` stops with a container unhealthy | `make status`, then `make logs S=<service>`. A first start downloads models; `make up` again continues. |
 | A model download reports "Not enough free disk space", or PostgreSQL fails to write | Docker's own disk is full (Docker Desktop: Settings, Resources, disk usage limit). `docker system df` shows what uses it; `docker builder prune` frees the build cache without touching images or data. |
+| `up: these images were built before the last commit to their code` (or `start:`) | The checkouts were pulled since those images were built, and `make up` builds only missing images, so their containers run the older code. Run the `make redeploy S="..."` it prints, or `make build` and `make up`. Where the commit did not touch what an image holds (a context is often a whole repository), the rebuild comes from the build cache, and the warning stops (`.state/images` records the commit each image was built at). |
 | `make build` stops with `Error 255` | The kernel killed compose: the machine ran out of memory (`journalctl -k \| grep -i 'out of memory'`). Builds run one service at a time, but a Rust build beside a running stack can still be too much: add swap, or `make down` first. |
 | Containers exit with code 137 | Docker ran out of memory: give it more (Docker Desktop: Settings, Resources) or set `EMBEDDINGS_BACKEND=hash`. |
 | `init: .state/secrets.env is missing but the stack's volumes exist` | The data needs the secrets that were deleted: `make clean`, then `make up`. |
 | A port (80, 443, 8800) is in use | Change `STACK_HTTP_PORT` or `STACK_HTTPS_PORT` in stack.env; then `make clean` and `make up` (the address is part of the sign-in configuration). |
-| `preflight: certs/... is the self-signed placeholder`, sign-in fails, browsers warn | Put the real certificate and key in certs/ ([certs/README.md](certs/README.md)), then `docker restart pacod-caddy`. |
-| Caddy cannot read the key (Linux) | The edge runs as root without the capability to bypass file permissions: `sudo chown root:root certs/<key>`, or `chmod 644` it. |
+| `preflight: certs/... is the self-signed placeholder`, sign-in fails, browsers warn | Put the real certificate and key in certs/, or in the directory `STACK_CERTS_DIR` names ([certs/README.md](certs/README.md)), then `docker restart pacod-caddy`. |
+| `preflight: ... is a link to ..., outside ...`, or pacod-caddy stops at start without a certificate | A file in the certificates' directory is a link out of it, which leads nowhere inside the edge: copy the file in (`cp -L`), or name a directory that holds the links' targets too ([certs/README.md](certs/README.md#another-directory)). |
+| Caddy cannot read the key (Linux), or `preflight: ...: the edge cannot read it` | The edge runs as root without the capability to bypass file permissions: `sudo chown root:root certs/<key>`, or `chmod 644` it. |
 | The CMS's websites have no articles | Their demo content failed on the first start, and the studio does not try again. `make logs S=cms-studio` says why ("Could not store the demo picture ..." was the CMS writing its files as another user than the one owning `.state/`, fixed). Then `make build`, `make up` and `make cms-seed` per website ([The CMS's demo websites](#the-cmss-demo-websites)). |
 | `baseline: another save or restore is running` | A reset is running (`docker logs pacod-stack-reset`); if none is, one was interrupted: remove `.state/baseline.lock`. |
 | The home page announces no nightly reset | There is no baseline yet (`make urls` says so): `make baseline`. |

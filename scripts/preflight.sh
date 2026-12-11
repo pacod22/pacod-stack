@@ -130,9 +130,38 @@ else
 	ok "admin password: ${#pw} characters"
 fi
 
-# HTTPS: the certificate and key stack.env names, in certs/ (certs/README.md): the deployment's
-# (STACK_CONFIG, from the Makefile) or this checkout's.
-certs=${STACK_CONFIG:-.}/certs
+# HTTPS: the certificate and key stack.env names, in its certificates' directory (certs/README.md):
+# STACK_CERTS_DIR, absolute or relative to the configuration's directory (STACK_CONFIG, from the
+# Makefile: the deployment's or this checkout's), else that directory's certs/ (render-env.sh).
+certs=${STACK_CERTS_DIR:-certs}
+case $certs in /*) ;; *) certs=${STACK_CONFIG:-.}/$certs ;; esac
+if [ -n "${STACK_CERTS_DIR:-}" ]; then
+	if [ -d "$certs" ]; then
+		certs=$(cd "$certs" && pwd -P)
+		ok "certificates in $certs (STACK_CERTS_DIR)"
+	else
+		bad "STACK_CERTS_DIR=$STACK_CERTS_DIR: $certs is not a directory"
+	fi
+fi
+# The edge sees that directory alone, mounted at /etc/caddy/tls: a link in it to a file outside it
+# (certbot's live/ links into archive/) leads nowhere there, and the edge does not start.
+if [ -d "$certs" ]; then
+	real=$(cd "$certs" && pwd -P)
+	links=$(find "$real" -type l 2>/dev/null || true)
+	ifs=$IFS
+	IFS='
+'
+	for l in $links; do
+		t=$(readlink "$l")
+		case $t in /*) ;; *) t=$(dirname "$l")/$t ;; esac
+		d=$(cd "$(dirname "$t")" 2>/dev/null && pwd -P) || d=
+		case $d/ in
+			"$real"/*) ;;
+			*) bad "$l is a link to $(readlink "$l"), outside $real: the edge sees only that directory, so the link leads nowhere there; put the file itself in it (certs/README.md)" ;;
+		esac
+	done
+	IFS=$ifs
+fi
 cert=${STACK_TLS_CERT:-}
 key=${STACK_TLS_KEY:-}
 ports="$port"
@@ -141,13 +170,32 @@ if [ -n "$cert$key" ]; then
 	if [ -z "$cert" ] || [ -z "$key" ]; then
 		bad "set both STACK_TLS_CERT and STACK_TLS_KEY in stack.env, or neither (plain HTTP)"
 	elif [ ! -f "$certs/$cert" ] || [ ! -f "$certs/$key" ]; then
-		bad "$certs/$cert and $certs/$key must exist: the HTTPS certificate and its key (certs/README.md)"
-	elif ! grep -q -- '-----BEGIN CERTIFICATE-----' "$certs/$cert" || ! grep -q -- '-----BEGIN .*PRIVATE KEY-----' "$certs/$key"; then
+		bad "$certs/$cert and $certs/$key must exist, and the user who runs make must reach them: the HTTPS certificate and its key (certs/README.md)"
+	# A key the user who runs make cannot read is not looked into: on Linux it is root's, mode 600,
+	# as certs/README.md says (only the edge reads it).
+	elif ! grep -q -- '-----BEGIN CERTIFICATE-----' "$certs/$cert" ||
+		{ [ -r "$certs/$key" ] && ! grep -q -- '-----BEGIN .*PRIVATE KEY-----' "$certs/$key"; }; then
 		bad "$certs/$cert or $certs/$key is not PEM (a certificate, an unencrypted private key)"
 	elif grep -q '^PLACEHOLDER' "$certs/$cert"; then
 		warn "$certs/$cert is the self-signed placeholder: browsers warn and the products' sign-in fails until the real certificate is there"
-	else
+	elif [ -r "$certs/$key" ]; then
 		ok "certificate $certs/$cert"
+	else
+		ok "certificate $certs/$cert (its key not read here: root's, for the edge alone)"
+	fi
+	# What counts is that the edge reads both: on Linux it runs as root without the capability to
+	# bypass file permissions (cap_drop ALL), so only root's bits as owner, as group or as others
+	# count. Not where Docker's root is not the host's (rootless, userns-remap), nor through Docker
+	# Desktop's file sharing (macOS, Windows), which does not apply them.
+	if [ "$(uname -s)" = Linux ] && ! docker info --format '{{json .SecurityOptions}}' 2>/dev/null | grep -q -E 'rootless|userns'; then
+		for f in "$cert" "$key"; do
+			[ -n "$f" ] && [ -f "$certs/$f" ] || continue
+			set -- $(stat -L -c '%u %g %a' "$certs/$f")
+			mode=$((0$3))
+			if [ "$1" = 0 ]; then can=$((mode & 0400)); elif [ "$2" = 0 ]; then can=$((mode & 0040)); else can=$((mode & 0004)); fi
+			[ "$can" != 0 ] ||
+				bad "$certs/$f: the edge cannot read it (root without the capability to bypass file permissions): sudo chown root:root $certs/$f, mode 600, or chmod 644 it (certs/README.md)"
+		done
 	fi
 	# The one certificate serves every site: the stack's (*.STACK_DOMAIN) and the websites'
 	# (*.STACK_SITE_DOMAIN), those only with the CMS (STACK_PRODUCTS: no other product brings it, so

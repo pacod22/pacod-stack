@@ -17,9 +17,9 @@
 #   .state/env/caddy.env           the edge's variables for a deployment's own sites
 #
 # With STACK_DEPLOYMENT (README: Deployments), the configuration is that directory's: its
-# stack.env and stack.local.env, its certs/, and what it adds to the products (caddy/*.caddy,
-# pacod-id.toml, env/<name>.env, overlays/<name>.yml). The state stays in this checkout's .state,
-# which then belongs to that deployment alone (.state/deployment).
+# stack.env and stack.local.env, its certs/ (or STACK_CERTS_DIR), and what it adds to the products
+# (caddy/*.caddy, pacod-id.toml, env/<name>.env, overlays/<name>.yml). The state stays in this
+# checkout's .state, which then belongs to that deployment alone (.state/deployment).
 #
 # Run by `make up` and `make bootstrap`; safe to run any time. Prints no secret.
 set -eu
@@ -235,9 +235,23 @@ hp=${STACK_HTTPS_PORT:-443}
 # and plain HTTP on STACK_HTTP_PORT only redirects. Without one, plain HTTP on STACK_HTTP_PORT.
 cert=${STACK_TLS_CERT:-}
 key=${STACK_TLS_KEY:-}
-# The certificates: the deployment's certs/ (its own sites' too, caddy/*.caddy), else the checkout's.
-certs_dir=$config/certs
-if [ -n "$deployment" ] && [ ! -d "$certs_dir" ]; then mkdir -p "$certs_dir"; fi
+# The certificates (the deployment's own sites' too, caddy/*.caddy): the directory stack.env's
+# STACK_CERTS_DIR names, absolute or relative to the configuration's directory; without one, the
+# deployment's certs/, else the checkout's. The edge mounts it whole (platform.yml). A directory
+# named is never made: a mistyped one would only hide the certificates.
+if [ -z "${STACK_CERTS_DIR:-}" ]; then
+	certs_dir=$config/certs
+	if [ -n "$deployment" ] && [ ! -d "$certs_dir" ]; then mkdir -p "$certs_dir"; fi
+else
+	certs_dir=$STACK_CERTS_DIR
+	case $certs_dir in /*) ;; *) certs_dir=$config/$certs_dir ;; esac
+	[ -d "$certs_dir" ] || { echo "render-env: STACK_CERTS_DIR=$STACK_CERTS_DIR: $certs_dir is not a directory" >&2; exit 1; }
+	certs_dir=$(cd "$certs_dir" && pwd -P)
+	case $certs_dir in
+		*[!A-Za-z0-9._/-]*) echo "render-env: STACK_CERTS_DIR=$STACK_CERTS_DIR: keep its path ($certs_dir) to letters," \
+			"digits and . _ / - (compose mounts it as one word)" >&2; exit 1 ;;
+	esac
+fi
 # A deployment's own edge sites (caddy/*.caddy: its other domains, its redirects), imported by the
 # stack's Caddyfile; without one, the stack's empty set (config/no-sites/).
 sites_dir=$home/config/no-sites

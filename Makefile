@@ -17,7 +17,8 @@
 SHELL := /bin/sh
 .DEFAULT_GOAL := help
 
-# The deployment directory: its stack.env, stack.local.env, certs/ and additions to the products.
+# The deployment directory: its stack.env, stack.local.env, certs/ (or stack.env's STACK_CERTS_DIR)
+# and additions to the products.
 # Given once, the stack remembers it (.state/deployment, written when the secrets are made);
 # empty: this checkout's own stack.env (the demo).
 STACK_DEPLOYMENT ?= $(shell sed -n '/^\//p' .state/deployment 2>/dev/null)
@@ -331,9 +332,9 @@ reset: init render prune reset-image
 
 # The scheduler's container, made again on every make up (the time may have changed): outside the
 # compose project, since a reset stops the project; as the user who runs make, with the socket's
-# group; and with the checkout (and the log directory, which may lie elsewhere) at their own paths,
-# so that the make, compose and docker run it starts hand Docker the host's paths. Off with no
-# STACK_RESET_TIME, and until there is a baseline (render-env.sh's STACK_RESET).
+# group; and with the checkout (and the log and certificates' directories, which may lie elsewhere)
+# at their own paths, so that the make, compose and docker run it starts hand Docker the host's
+# paths. Off with no STACK_RESET_TIME, and until there is a baseline (render-env.sh's STACK_RESET).
 scheduler: render reset-image
 	@# Never in the middle of a reset: killed there, it would leave the stack stopped.
 	@if [ -d .state/baseline.lock ]; then \
@@ -350,6 +351,7 @@ scheduler: render reset-image
 		-e HOME=/tmp -e TZ="$$STACK_RESET_TIMEZONE" -e RESET_AT="$$STACK_RESET_TIME" \
 		-v /var/run/docker.sock:/var/run/docker.sock \
 		-v "$(abspath $(CURDIR)/..):$(abspath $(CURDIR)/..)" -v "$$STACK_LOG_DIR:$$STACK_LOG_DIR" \
+		-v "$$STACK_CERTS_DIR:$$STACK_CERTS_DIR:ro" \
 		-w "$(CURDIR)" $(RESET) sh scripts/reset-scheduler.sh >/dev/null; \
 	echo "scheduler: the stack resets every day at $$STACK_RESET_TIME $$STACK_RESET_TIMEZONE (docker logs pacod-stack-reset)"
 

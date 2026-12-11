@@ -130,9 +130,38 @@ else
 	ok "admin password: ${#pw} characters"
 fi
 
-# HTTPS: the certificate and key stack.env names, in certs/ (certs/README.md): the deployment's
-# (STACK_CONFIG, from the Makefile) or this checkout's.
-certs=${STACK_CONFIG:-.}/certs
+# HTTPS: the certificate and key stack.env names, in its certificates' directory (certs/README.md):
+# STACK_CERTS_DIR, absolute or relative to the configuration's directory (STACK_CONFIG, from the
+# Makefile: the deployment's or this checkout's), else that directory's certs/ (render-env.sh).
+certs=${STACK_CERTS_DIR:-certs}
+case $certs in /*) ;; *) certs=${STACK_CONFIG:-.}/$certs ;; esac
+if [ -n "${STACK_CERTS_DIR:-}" ]; then
+	if [ -d "$certs" ]; then
+		certs=$(cd "$certs" && pwd -P)
+		ok "certificates in $certs (STACK_CERTS_DIR)"
+	else
+		bad "STACK_CERTS_DIR=$STACK_CERTS_DIR: $certs is not a directory"
+	fi
+fi
+# The edge sees that directory alone, mounted at /etc/caddy/tls: a link in it to a file outside it
+# (certbot's live/ links into archive/) leads nowhere there, and the edge does not start.
+if [ -d "$certs" ]; then
+	real=$(cd "$certs" && pwd -P)
+	links=$(find "$real" -type l 2>/dev/null || true)
+	ifs=$IFS
+	IFS='
+'
+	for l in $links; do
+		t=$(readlink "$l")
+		case $t in /*) ;; *) t=$(dirname "$l")/$t ;; esac
+		d=$(cd "$(dirname "$t")" 2>/dev/null && pwd -P) || d=
+		case $d/ in
+			"$real"/*) ;;
+			*) bad "$l is a link to $(readlink "$l"), outside $real: the edge sees only that directory, so the link leads nowhere there; put the file itself in it (certs/README.md)" ;;
+		esac
+	done
+	IFS=$ifs
+fi
 cert=${STACK_TLS_CERT:-}
 key=${STACK_TLS_KEY:-}
 ports="$port"
@@ -141,7 +170,7 @@ if [ -n "$cert$key" ]; then
 	if [ -z "$cert" ] || [ -z "$key" ]; then
 		bad "set both STACK_TLS_CERT and STACK_TLS_KEY in stack.env, or neither (plain HTTP)"
 	elif [ ! -f "$certs/$cert" ] || [ ! -f "$certs/$key" ]; then
-		bad "$certs/$cert and $certs/$key must exist: the HTTPS certificate and its key (certs/README.md)"
+		bad "$certs/$cert and $certs/$key must exist, and the user who runs make must reach them: the HTTPS certificate and its key (certs/README.md)"
 	elif ! grep -q -- '-----BEGIN CERTIFICATE-----' "$certs/$cert" || ! grep -q -- '-----BEGIN .*PRIVATE KEY-----' "$certs/$key"; then
 		bad "$certs/$cert or $certs/$key is not PEM (a certificate, an unencrypted private key)"
 	elif grep -q '^PLACEHOLDER' "$certs/$cert"; then

@@ -413,6 +413,71 @@ home page. `make dc ARGS="..."` runs docker compose on the stack's project, for 
 here do not do (a deployment restoring its data before the first start:
 `make dc ARGS="up -d --wait pacod-postgres"`).
 
+### Backups
+
+```sh
+make backup BACKUP_DIR=/srv/backups/stack KEEP=14   # while the stack runs; nothing stops
+make backup-test FROM=/srv/backups/stack/<time>      # restores each part into throwaway containers
+```
+
+`make backup` writes `BACKUP_DIR/<UTC time>/`. Each store is copied with its own tool, and
+everything gets a manifest and checksums (scripts/backup.sh lists the files):
+
+| Part | How |
+|---|---|
+| PostgreSQL | `pg_dump -Fc` of every database with tables, and each table's row count from the dump |
+| The gateway's analytics (ClickHouse) | its `BACKUP DATABASE`, as pacod-gw's own backup does, and each table's rows as a query sees them (`FINAL`: merges drop replaced rows at any time) |
+| Qdrant | a snapshot of each collection |
+| The CMS's MongoDB and files | `mongodump`, and `.state/cms/storage` |
+| Every other data volume | a tar archive (pacod-kb's files, the broker's state, pacod-ap's documents, ...) |
+| The bootstrap's credentials | `.state/bootstrap.env` and `.state/broker/` |
+
+- **Not in it, on purpose:**
+  - `.state/secrets.env`: the keys that seal what the databases keep (`PID_KEK`, `PGW_KEK`, ...),
+    the peppers and the passwords;
+  - the deployment's `stack.local.env` (provider keys, SMTP) and `certs/`.
+
+  Together with a backup they open every stored credential; apart, neither does. Keep a copy of
+  them elsewhere, and copy `secrets.env` again after an update that adds a secret. The manifest
+  holds each secret's fingerprint (sixteen hex characters of its SHA-256), never the value.
+- **Not in it either:**
+  - caches and sessions (Redis, Valkey, kb-ui's sessions: people sign in again);
+  - the models, metrics, logs, the edge's data and the gateway's spool.
+- **`BACKUP_DIR`** must be outside this checkout and the deployment. A backup holds every entry,
+  document and account in clear text: copy it off the machine encrypted.
+- **`KEEP=<n>`** removes all but the newest `n` backups there afterwards.
+- **One part at a time.** The parts are taken seconds apart, and what is written meanwhile can be
+  in one and not another. A PostgreSQL dump is consistent in itself.
+- **`make backup-test`** checks what a backup holds without touching the stack. It checks the
+  checksums, then restores each part into a container of the image the stack ran, on a network of
+  its own that reaches nothing. It compares the rows, points, documents and files with the backup's
+  counts, and removes the containers.
+
+**Restoring**, into a new stack before its first start (a new server, or after `make clean`):
+
+```sh
+make init STACK_DEPLOYMENT=<dir> SECRETS_FROM=<the kept copy of .state/secrets.env>
+make restore FROM=<backup>
+make up && make verify
+```
+
+`make restore` checks the backup before it changes anything, and refuses:
+
+- when the checksums do not match;
+- when `STACK_DOMAIN` is not the backup's;
+- when a secret differs from the backup's fingerprint (it names the secret);
+- while any product runs;
+- when the stack holds data already (`FORCE=1` replaces it).
+
+Then it starts the databases only, restores each part, and compares the restored rows, points
+and documents with the backup's counts. Each database is restored as its product's role, as
+pacod-gw's restore does; the tables pacod-db-init makes before a product's first start are
+replaced by the backup's. `make up` then starts everything, and the products bring their schemas
+up to their own release. On a demo stack, that first `make up` keeps the restored data as the
+baseline. When
+something was written while the backup ran, pacod-kb's search can lack a document its database has:
+pacod-kb's `rebuild` of every project fixes it.
+
 ## Applications on other machines
 
 Applications that run elsewhere can sign their people in at this stack's pacod-id. An application

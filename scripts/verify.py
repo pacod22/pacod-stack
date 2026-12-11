@@ -191,6 +191,9 @@ def health() -> None:
         status, body, _ = http("GET", "http://kb-ui:8080/kb/healthz")
         ident = body.get("identity") if isinstance(body, dict) else None
         report(status == 200 and ident == "ready", "kb-ui signed in to pacod-id", f"identity={ident}")
+        if "kb-levels" in E.get("STACK_PROFILES", "").split(","):
+            # Ready only with a current copy of its roles from pacod-id.
+            check("kb-api", "http://kb-api:8000/health", contains='"identity": "fresh"')
 
     # Prometheus: every target up (the app's ingestion only when it runs), but those of the products
     # that do not run: every product's scrape jobs stay (platform.yml), by the products' own names.

@@ -133,7 +133,7 @@ The variable names stay what each product already calls them; only their default
 | pacod-broker, public | `http://pacod-broker:8060` | gw `PGW_BROKER_URL`, `GWB_BROKER_URL`; ap `BROKER_URL`; cms `PACOD_BROKER_URL` |
 | pacod-broker, admin | `http://pacod-broker-admin:8061` (on `pacod-admin-net`) | broker `BROKER_CONSOLE_BROKERS` |
 | pacod-ap's MCP endpoint, as a gateway tool server | `http://ap-api:8000/mcp` | the gateway's tool server `pacod-ap` (scripts/bootstrap.py); reached under gw `PGW_TOOL_EGRESS_ALLOW_PRIVATE`, the tool servers' own egress list (`ap-api,gw-mock,gw-load-mock`), not `PGW_EGRESS_ALLOW_PRIVATE` |
-| PostgreSQL | `pacod-postgres:5432` | ap via `ap-pgbouncer`, kb `KB_DATABASE_HOST`, gw `DATABASE_URL`, id `PID_DATABASE_URL`, bench `DATABASE_URL` |
+| PostgreSQL | `pacod-postgres:5432` | ap via `ap-pgbouncer`, kb `KB_DATABASE_HOST` and `KB_API_DB_HOST`, gw `DATABASE_URL`, id `PID_DATABASE_URL`, bench `DATABASE_URL` |
 | Qdrant | `http://pacod-qdrant:6333` | ap and kb `QDRANT_URL` |
 | Embeddings | `http://pacod-embeddings:8080` | ap `EMBEDDINGS_URL`; kb `EMBEDDINGS_URL` (unset: in-process model) |
 | Mail | `pacod-mailpit:1025` | `PID_SMTP_HOST`, `SMTP_HOST` |
@@ -210,6 +210,7 @@ root. Its standalone copies consume them, and so does the full stack: nothing is
 | pacod-gw | `pacod_gw` | `GW_DB_PASSWORD` |
 | pacod-ap | `pacod` | `AP_DB_PASSWORD` |
 | pacod-kb | `kb` | `KB_DATABASE_PASSWORD` |
+| pacod-kb's levels (kb-api) | `kb_api` | `KB_API_DB_PASSWORD` |
 | pacod-benchmark | `bench` | `BENCH_DB_PASSWORD` |
 | pacod-aggregator | `pacod_agg` | `AGG_DB_PASSWORD` |
 

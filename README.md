@@ -263,8 +263,8 @@ the visitor's own zone and how long until the next reset; `make urls` says it to
 
 `stack.env` is the configuration. It sets the domains (the stack's and the websites') and ports,
 the certificate, the first administrator's email, the products that run (`STACK_PRODUCTS`), the
-nightly reset's time, the optional component
-(`STACK_PROFILES=ingestion`), the models each product uses, whether pacod-ap's starter agent is
+nightly reset's time, the optional components
+(`STACK_PROFILES`), the models each product uses, whether pacod-ap's starter agent is
 offered on pacod-broker (`AP_BROKER_OFFER`), the embedding backend and the log directory. Run `make up` after a change. Git
 ignores it: the first `make` copies it from `stack.env.example`, the committed template; change
 the template only for what every machine should get.
@@ -313,10 +313,13 @@ its images built and its credentials from the bootstrap. A baseline holds the da
 that ran when it was taken. After adding one, run `make baseline`, or the nightly reset leaves that
 product's data as it is.
 
-**Optional component.** `ingestion` runs the app's document ingestion service and loads the
-starter agent's knowledge base (its corpus); without it the starter agent answers from its
-reference facts only. It is a ~10 GB image and may use 7 GiB of memory, so it wants 16 GiB for
-Docker.
+**Optional components** (`STACK_PROFILES`, comma-separated):
+
+- `ingestion` runs the app's document ingestion service and loads the starter agent's knowledge
+  base (its corpus); without it the starter agent answers from its reference facts only. It is a
+  ~10 GB image and may use 7 GiB of memory, so it wants 16 GiB for Docker.
+- `kb-levels` gives the knowledge base organisations, workspaces and private spaces: one more small
+  service, `kb-api` ([pacod-kb/docs/levels.md](../pacod-kb/docs/levels.md)).
 
 **The embedding backend is fixed at the first `make up`**: the stored vectors depend on it, so
 switching between `bge` and `hash` later needs `make clean`. The downloaded models live in the

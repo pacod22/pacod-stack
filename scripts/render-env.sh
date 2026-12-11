@@ -843,6 +843,9 @@ PACOD_BROKER_TOKEN=${broker_token:-${CMS_BROKER_TOKEN:-}}
 EOF
 
 # ---- pacod-kb ---------------------------------------------------------------------------------
+# Its levels (kb-api), on request. Without them the pipeline gets no key for them either.
+kb_levels=false
+case ",$STACK_PROFILES," in *,kb-levels,*) kb_levels=true ;; esac
 cat > "$state/env/kb.env" <<EOF
 QDRANT_MODE=server
 KB_STORAGE_BACKEND=database
@@ -857,6 +860,9 @@ PACOD_GW_AGENT_ID=pacod-kb
 LLM_CONVERTER_ENABLED=false
 LLM_CONVERTER_MODEL=$KB_LLM_MODEL
 CONTENT_SECURITY_LLM_MODEL=$KB_LLM_MODEL
+KB_API_URL=$([ "$kb_levels" = true ] && echo http://kb-api:8000)
+KB_API_DB_HOST=pacod-postgres
+$([ "$kb_levels" = true ] || echo PIPELINE_LEVELS_SECRET=)
 LOG_LEVEL=$log_level
 LOG_FORMAT=$log_format
 EOF
@@ -963,9 +969,10 @@ MCP_SHARED_SECRET=$MCP_SHARED_SECRET
 EOF
 } > "$state/env/ap.container.env"
 
-# Compose profiles: the app's frontend always; its CPU ingestion on request.
+# Compose profiles: the app's frontend always; its CPU ingestion and kb's levels on request.
 profiles=ui
 case ",$STACK_PROFILES," in *,ingestion,*) profiles="$profiles,cpu" ;; esac
+if [ "$kb_levels" = true ]; then profiles="$profiles,kb-levels"; fi
 # pacod-ap's exporters of its pgbouncer and Redis (overlays/exporters.yml), while it runs.
 if runs ap; then profiles="$profiles,ap"; fi
 # pacod-gw's bridge to pacod-broker, once the bootstrap has made its tokens and its file, and while

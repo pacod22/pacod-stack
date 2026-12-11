@@ -88,8 +88,8 @@ import /etc/caddy/sites/*.caddy
 
 # A deployment's own sites (README: Deployments): its other domains and its redirects, from its
 # caddy/ directory (stack.env's STACK_DEPLOYMENT); without one, config/no-sites/ (none). They read
-# their variables from the deployment's env/caddy.env, and their certificates from its certs/
-# (here /etc/caddy/tls).
+# their variables from the deployment's env/caddy.env, and their certificates from its certs/ or
+# STACK_CERTS_DIR (here /etc/caddy/tls).
 import /etc/caddy/deployment/*.caddy
 
 # The stack's home page (home/): every product, what it is, its admin and its websites, with its

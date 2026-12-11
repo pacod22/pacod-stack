@@ -30,6 +30,24 @@ Neither file is committed (`.gitignore`): the key must never be. On Linux, the e
 root without the capability to bypass file permissions, so the key must be readable by root as
 root itself: owned by root (`sudo chown root:root demo.pacod.io.key`, mode 600), or mode 644.
 
+## Another directory
+
+To keep the certificates elsewhere on the server, name that directory in `STACK_CERTS_DIR`
+(stack.env, or stack.local.env for a path of one machine): absolute, or relative to the directory
+stack.env is in. The files keep the names stack.env gives them, and a deployment's own sites name
+theirs inside it as `/etc/caddy/tls/<file>`. The stack never makes that directory, and `make up`
+stops when it is missing.
+
+- **The edge sees that directory alone** (mounted at `/etc/caddy/tls`): a symbolic link in it to a
+  file elsewhere leads nowhere inside the container, and the edge does not start. certbot's
+  `live/<name>/` holds only such links (into `archive/`), so point `STACK_CERTS_DIR` at a
+  directory of copies, made after each renewal (a certbot deploy hook: `cp -L` of `fullchain.pem`
+  and `privkey.pem` into it, then `docker restart pacod-caddy`). Not at `/etc/letsencrypt`
+  itself: the edge would see its account keys too. `make preflight` fails on a link that leads
+  out.
+- **The user who runs make must reach the files:** the render and the preflight check them as that
+  user (certbot's directories are root's alone, mode 700). The key's ownership stays as above.
+
 A new placeholder, if the files are missing (with the websites' domain in place of
 `pacod-sites.net`):
 

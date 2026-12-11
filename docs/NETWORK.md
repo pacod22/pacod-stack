@@ -126,7 +126,7 @@ The variable names stay what each product already calls them; only their default
 | Component | Default address | Variables |
 |---|---|---|
 | pacod-id, internal | `http://pacod-id-internal:8071` (on `pacod-admin-net`) | ap `ID_INTERNAL_URL`, gw `PGW_ID_INTERNAL_URL`, cms and kb `PACOD_ID_INTERNAL_URL`, bench `BENCH_ID_INTERNAL_URL` |
-| pacod-gw, data plane | `http://pacod-gw:8080` | ap `GATEWAY_URL`, cms and kb `PACOD_GW_URL` |
+| pacod-gw, data plane | `http://pacod-gw:8080` | ap `GATEWAY_URL`, cms and kb `PACOD_GW_URL`, kb `KB_GATEWAY_URL` (with its levels) |
 | pacod-gw, management | `http://pacod-gw-admin:8081` (on `pacod-admin-net`) | ap `GATEWAY_ADMIN_URL`, gw `GATEWAY_API_URL`, `PGW_CORE_ADMIN_URL`, `GWB_GW_URL`, bench `BENCH_GW_ADMIN_URL` |
 | pacod-aggregator, catalogue | `http://pacod-aggregator:8150` | gw `PGW_AGGREGATOR_URL` |
 | pacod-aggregator, admin | `http://pacod-aggregator-admin:8151` (on `pacod-admin-net`) | agg `AGG_CONSOLE_API_URL`, `AGG_SERVER_URL` |

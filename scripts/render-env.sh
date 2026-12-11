@@ -849,7 +849,8 @@ EOF
 # ---- pacod-kb ---------------------------------------------------------------------------------
 # Without its levels (kb_levels, above) the pipeline gets no key for them either. kb-api announces
 # what is published there on the broker, as the account the bootstrap makes (broker.provider), with
-# the gateway's address, where agents read it: only while there is a broker.
+# the gateway's address, where agents read it: only while there is a broker. The gateway is also who
+# kb-api believes when an agent works for a person (their private space), while it runs.
 kb_announces=false
 if [ "$kb_levels" = true ] && { runs broker || [ -n "${STACK_BROKER_URL:-}" ]; }; then kb_announces=true; fi
 cat > "$state/env/kb.env" <<EOF
@@ -872,6 +873,7 @@ $([ "$kb_levels" = true ] || echo PIPELINE_LEVELS_SECRET=)
 KB_ANNOUNCE_URL=$([ "$kb_announces" = true ] && echo "$broker_url")
 KB_ANNOUNCE_TOKEN=$([ "$kb_announces" = true ] && echo "${broker_token:-${KB_ANNOUNCE_TOKEN:-}}")
 KB_MCP_URL=$([ "$kb_announces" = true ] && echo "$(url gw)/mcp")
+KB_GATEWAY_URL=$([ "$kb_levels" = true ] && runs gw && echo http://pacod-gw:8080)
 LOG_LEVEL=$log_level
 LOG_FORMAT=$log_format
 EOF

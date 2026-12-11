@@ -322,7 +322,12 @@ product's data as it is.
   service, `kb-api` ([pacod-kb/docs/levels.md](../pacod-kb/docs/levels.md)). What is published
   there for AI agents is a tool server the gateway may reach, `http://kb-api:8000/mcp`
   ([pacod-kb/docs/agents.md](../pacod-kb/docs/agents.md): registering it), and is announced on
-  pacod-broker while that runs.
+  pacod-broker while that runs. For pacod-ap's agents to read a person's private space too, where
+  its owner has switched that on, the gateway must learn whom a call is made for. In the gateway's
+  console, give the key `pacod-api` the user token audience `pacod-api`, and have that tool server
+  told who is asking. Then set `GATEWAY_USER_TOKENS=true` in the deployment's
+  `env/ap.container.env` and run `make up`. In this order: without the audience the gateway refuses
+  every tool call of a signed-in person, which `make verify` points out.
 
 **The embedding backend is fixed at the first `make up`**: the stored vectors depend on it, so
 switching between `bge` and `hash` later needs `make clean`. The downloaded models live in the

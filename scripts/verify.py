@@ -528,6 +528,12 @@ def tools() -> None:
     bound = ap_key.get("agents", [])
     report("starter" in bound and "pacod-ap" in bound, "agents: pacod-ap's key speaks for them",
            ", ".join(bound) or "no agents")
+    # pacod-ap says whom a tool is called for (a deployment's env/ap.container.env): a key that may
+    # not carry that has every such call refused.
+    if gw.read_env(Path("/state/env/ap.container.env")).get("GATEWAY_USER_TOKENS", "").lower() == "true":
+        may = ap_key.get("user_token_audiences") or []
+        report("pacod-api" in may, "agents: pacod-ap's key may say whom a tool is called for",
+               ", ".join(may) or "its user_token_audiences lack pacod-api: its agents' tool calls are refused")
     secret = creds.get("GATEWAY_KEY_API")
     if secret and len(bound) > 1:
         bare, _, _ = http("GET", "http://pacod-gw:8080/v1/models", headers={"Authorization": f"Bearer {secret}"})

@@ -27,4 +27,7 @@ services:
       BROKER_UI_CLIENT_SECRET: ${BROKER_UI_CLIENT_SECRET}
       BROKER_UI_SESSION_SECRET: ${BROKER_UI_SESSION_SECRET}
       BROKER_CONSOLE_URL: ${BROKER_ORIGIN}
-      GRAFANA_URL: ${GRAFANA_ORIGIN:-}
+      # Grafana and Prometheus while the monitoring add-on runs (stack.env's STACK_ADDONS); empty
+      # otherwise, and the Metrics page says that PROMETHEUS_URL is not set.
+      GRAFANA_URL: ${STACK_GRAFANA_URL}
+      PROMETHEUS_URL: ${STACK_PROMETHEUS_URL}

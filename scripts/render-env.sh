@@ -390,10 +390,66 @@ if [ -n "$gw_admin_bind" ] && ! runs gw; then
 fi
 edge STACK_GW_ADMIN "$gw_admin_bind" "${STACK_GW_ADMIN_PORT:-}" "${STACK_GW_ADMIN_ALLOW_CIDRS:-}" 8081
 gw_admin_publish=$edge_publish gw_admin_port=$edge_port gw_admin_cidrs=$edge_cidrs gw_admin_url=$edge_url
+
+# The add-ons that run (stack.env's STACK_ADDONS): what no product needs to work, by their names.
+# Empty or `all`: every one; `none`: none. What the products that run cannot do without runs
+# anyway, as STACK_PRODUCTS brings a product's needs:
+#   monitoring  Prometheus, Alertmanager, Grafana, the trace collector and the exporters (the
+#               profile monitoring; ap for pacod-ap's own two, while it runs)
+#   testing     the gateway's tester (its console's Testing page), the load tests' agent and mock
+#               (the profile gw-testing), and its mock provider (gw-mock). pacod-benchmark drives
+#               the agent and the mock, so they run with it. A demo stack's gateway answers through
+#               the mock provider without a provider key (scripts/bootstrap.py), so a demo stack
+#               keeps that one.
+#   mail-sink   pacod-mailpit (the profile mail-sink): every mail goes there without STACK_SMTP_HOST.
+# The settings that name them are empty while they do not run (overlays/gw.yml, overlays/broker.yml).
+all_addons="monitoring testing mail-sink"
+addons=
+for name in $(printf %s "${STACK_ADDONS:-all}" | tr '[:upper:],' '[:lower:] '); do
+	case $name in
+		all) addons=$all_addons ;;
+		none) ;;
+		monitoring | testing | mail-sink) addons="$addons $name" ;;
+		*) echo "render-env: STACK_ADDONS (stack.env or stack.local.env) names $name, which is not an add-on:" \
+			"monitoring, testing, mail-sink, all or none" >&2
+			exit 1 ;;
+	esac
+done
+addon() { case " $addons " in *" $1 "*) ;; *) return 1 ;; esac; }
+addons_also=
+addon_for() { # addon_for ADDON WHY: ADDON runs, for WHY
+	addon "$1" && return 0
+	addons="$addons $1"
+	addons_also="$addons_also $1 ($2)"
+}
+if runs bench; then addon_for testing "for bench"; fi
+if [ -z "${STACK_SMTP_HOST:-}" ]; then addon_for mail-sink "every mail goes to it: STACK_SMTP_HOST is empty"; fi
+if [ -n "$addons_also" ]; then echo "render-env: STACK_ADDONS runs$addons_also too"; fi
+gw_mock=false
+if addon testing || [ "$mode" != production ]; then gw_mock=true; fi
+if runs gw && [ "$gw_mock" = true ] && ! addon testing; then
+	echo "render-env: STACK_ADDONS runs the gateway's mock provider too (a demo stack's gateway answers through it)"
+fi
+addons_on=
+for name in $all_addons; do
+	if addon "$name"; then addons_on=${addons_on:+$addons_on,}$name; fi
+done
+if addon monitoring; then
+	otlp_endpoint=http://pacod-otel:4318 prometheus_url=http://pacod-prometheus:9090 grafana_url=$(url grafana)
+else
+	otlp_endpoint= prometheus_url= grafana_url=
+fi
+if addon testing; then gw_tester_url=http://gw-tester:8095; else gw_tester_url=; fi
+# The private hosts the gateway's providers may be at (pacod-gw's PGW_EGRESS_ALLOW_PRIVATE): the
+# mocks that run.
+gw_egress=
+if [ "$gw_mock" = true ]; then gw_egress=gw-mock; fi
+if addon testing; then gw_egress=${gw_egress:+$gw_egress,}gw-load-mock; fi
+
 # The private hosts the gateway's tool servers may be at (pacod-gw's PGW_TOOL_EGRESS_ALLOW_PRIVATE):
-# the stack's own, then those of applications on other machines (stack.env's
-# STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE): names, addresses or ranges, separated by commas.
-tool_egress=ap-api,gw-mock,gw-load-mock
+# the stack's own (ap-api, and the mocks that run), then those of applications on other machines
+# (stack.env's STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE): names, addresses or ranges, separated by commas.
+tool_egress=ap-api${gw_egress:+,$gw_egress}
 # pacod-kb's levels (kb-api), on request: what they publish for AI agents is a tool server too.
 kb_levels=false
 case ",$STACK_PROFILES," in *,kb-levels,*) kb_levels=true ;; esac
@@ -617,6 +673,15 @@ STACK_ADMIN_PASSWORD=$admin_password
 STACK_PRODUCTS=$(printf %s "$selected" | tr ' ' ,)
 STACK_ADMIN_ROLES=$admin_roles
 STACK_PROFILES=$STACK_PROFILES
+# The add-ons that run (STACK_ADDONS, with what the products need; none: none), for make verify,
+# make urls and the home page, and where the products find them: empty while they do not run
+# (overlays/gw.yml, overlays/broker.yml).
+STACK_ADDONS=${addons_on:-none}
+STACK_OTLP_ENDPOINT=$otlp_endpoint
+STACK_PROMETHEUS_URL=$prometheus_url
+STACK_GRAFANA_URL=$grafana_url
+STACK_GW_TESTER_URL=$gw_tester_url
+STACK_GW_EGRESS=$gw_egress
 EMBEDDINGS_BACKEND=$EMBEDDINGS_BACKEND
 TORCH_NUM_THREADS=$TORCH_NUM_THREADS
 CMS_AI_MODEL=$CMS_AI_MODEL
@@ -998,8 +1063,15 @@ EOF
 profiles=ui
 case ",$STACK_PROFILES," in *,ingestion,*) profiles="$profiles,cpu" ;; esac
 if [ "$kb_levels" = true ]; then profiles="$profiles,kb-levels"; fi
-# pacod-ap's exporters of its pgbouncer and Redis (overlays/exporters.yml), while it runs.
-if runs ap; then profiles="$profiles,ap"; fi
+# pacod-ap's exporters of its pgbouncer and Redis (overlays/exporters.yml), while it runs with the
+# monitoring add-on.
+if runs ap && addon monitoring; then profiles="$profiles,ap"; fi
+# The add-ons that run (STACK_ADDONS, above), and Qdrant while a product that keeps vectors runs.
+if addon monitoring; then profiles="$profiles,monitoring"; fi
+if addon testing; then profiles="$profiles,gw-testing"; fi
+if [ "$gw_mock" = true ]; then profiles="$profiles,gw-mock"; fi
+if addon mail-sink; then profiles="$profiles,mail-sink"; fi
+if runs ap || runs kb; then profiles="$profiles,qdrant"; fi
 # pacod-gw's bridge to pacod-broker, once the bootstrap has made its tokens and its file, and while
 # both run (overlays/gw.yml has it depend on pacod-broker).
 if runs gw && runs broker && [ -n "${GWB_GW_TOKEN:-}" ] && [ -f "$state/broker/gw-broker.yaml" ]; then
@@ -1134,8 +1206,7 @@ if [ -n "$deployment" ] && [ -d "$deployment/env" ]; then
 	done
 fi
 
-if [ "$selected" = "id $all_products" ]; then
-	echo "render-env: wrote .state/env/ (issuer $(url id))"
-else
-	echo "render-env: wrote .state/env/ (issuer $(url id); products: $selected)"
-fi
+summary="issuer $(url id)"
+if [ "$selected" != "id $all_products" ]; then summary="$summary; products: $selected"; fi
+if [ "$addons_on" != "$(printf %s "$all_addons" | tr ' ' ,)" ]; then summary="$summary; add-ons: ${addons_on:-none}"; fi
+echo "render-env: wrote .state/env/ ($summary)"

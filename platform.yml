@@ -10,6 +10,10 @@
 #
 # pacod-id, pacod-gw (with gw-mock) and pacod-embeddings are shared too; they are products' own
 # services and come with their app files (compose.yml).
+#
+# What no product needs to work is an add-on (stack.env's STACK_ADDONS): the monitoring stack
+# (profile monitoring) and the mail sink (profile mail-sink). Qdrant runs while a product that
+# keeps vectors does (profile qdrant). scripts/render-env.sh turns the profiles on.
 
 services:
   # ---- PostgreSQL: one server, one database and owner role per product --------------------------
@@ -53,20 +57,23 @@ services:
       - ../pacod-aggregator/platform/postgres:/initdb.d/agg:ro
 
   # ---- Vectors: one Qdrant; the app's collections are pacod_*, the knowledge base's kb_* --------
+  # Only while pacod-ap or pacod-kb runs (the profile qdrant): no other product keeps vectors.
   pacod-qdrant:
     extends:
       file: ../pacod-kb/docker-compose.standalone.yml
       service: pacod-qdrant
-    profiles: !reset []
+    profiles: !override [qdrant]
     ports: !reset []
     volumes: !override
       - pacod-qdrant-data:/qdrant/storage
 
   # ---- Mail: every mail the stack sends ends here (mail.<domain>) --------------------------------
+  # An add-on (the profile mail-sink); it runs whenever mail goes to it (no STACK_SMTP_HOST).
   pacod-mailpit:
     extends:
       file: ../pacod-gw/deploy/docker-compose.standalone.dev.yml
       service: pacod-mailpit
+    profiles: [mail-sink]
     ports: !reset []
 
   # ---- The edge: the only published ports (HTTP, and HTTPS with a certificate in certs/) ----------
@@ -121,8 +128,10 @@ services:
       BROKER_API_SITE: ${BROKER_API_SITE}
       AGG_SITE: ${AGG_SITE}
       AGG_API_SITE: ${AGG_API_SITE}
-      # The products the home page shows: those that run (stack.env's STACK_PRODUCTS).
+      # The products the home page shows: those that run (stack.env's STACK_PRODUCTS), and the
+      # add-ons that run (STACK_ADDONS) for its tiles of Grafana, Prometheus and the mail sink.
       STACK_PRODUCTS: ${STACK_PRODUCTS}
+      STACK_ADDONS: ${STACK_ADDONS}
       # The home page's notice of the nightly reset (the Makefile's scheduler).
       STACK_RESET: ${STACK_RESET}
       STACK_RESET_TIME: ${STACK_RESET_TIME}
@@ -189,15 +198,19 @@ services:
           - prometheus.${STACK_DOMAIN}
 
   # ---- Monitoring: one Prometheus, Alertmanager, Grafana and trace collector ------------------------
+  # An add-on (the profile monitoring), with the exporters (overlays/exporters.yml). Without it the
+  # gateway sends no traces, and the consoles' metrics pages say that they are not set up.
   pacod-otel:
     extends:
       file: ../pacod-gw/deploy/docker-compose.standalone.yml
       service: pacod-otel
+    profiles: [monitoring]
 
   pacod-prometheus:
     extends:
       file: ../pacod-gw/deploy/docker-compose.standalone.yml
       service: pacod-prometheus
+    profiles: [monitoring]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -225,11 +238,13 @@ services:
     extends:
       file: ../pacod-gw/deploy/docker-compose.standalone.yml
       service: pacod-alertmanager
+    profiles: [monitoring]
 
   pacod-grafana:
     extends:
       file: ../pacod-gw/deploy/docker-compose.standalone.yml
       service: pacod-grafana
+    profiles: [monitoring]
     depends_on: !override
       pacod-prometheus:
         condition: service_healthy

@@ -510,6 +510,7 @@ config: render
 urls: render
 	@$(LOAD_STACK_ENV); \
 	on() { case ",$$STACK_PRODUCTS," in *,$$1,*) ;; *) return 1 ;; esac; }; \
+	addon() { case ",$${STACK_ADDONS:-monitoring,testing,mail-sink}," in *,$$1,*) ;; *) return 1 ;; esac; }; \
 	echo ""; \
 	echo "pacod stack: $$STACK_URL_SCHEME://<name>.$$STACK_DOMAIN$${STACK_URL_PORT:+:$$STACK_URL_PORT}"; \
 	echo ""; \
@@ -542,8 +543,8 @@ urls: render
 	echo "  Identity (pacod-id)         $$PACOD_ID_ISSUER/admin"; \
 	if [ -n "$$STACK_ID_INTERNAL_URL" ]; then \
 		echo "  pacod-id, internal (other machines) $$STACK_ID_INTERNAL_URL, for $$STACK_ID_INTERNAL_ALLOW_CIDRS"; fi; \
-	echo "  Grafana                     $$GRAFANA_ORIGIN"; \
-	echo "  Mail (every mail sent)      $$MAIL_ORIGIN"; \
+	if addon monitoring; then echo "  Grafana                     $$GRAFANA_ORIGIN"; fi; \
+	if addon mail-sink; then echo "  Mail (every mail sent)      $$MAIL_ORIGIN"; fi; \
 	echo ""; \
 	echo "  Sign in everywhere as       $$STACK_ADMIN_EMAIL"; \
 	echo "  Password                    $$STACK_ADMIN_PASSWORD"; \

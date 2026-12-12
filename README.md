@@ -41,7 +41,8 @@ administration and its websites.
   picks a light stand-in (about 4 GiB). Disk: about 30 GiB for the
   images. The first `make up` builds every image from source, one service at a time (three Rust
   workspaces, a Maven build, several Python images, three SvelteKit apps): 30 to 60 minutes. Later
-  starts take about two minutes.
+  starts take about two minutes. A production stack of some products without the add-ons takes
+  much less ([Production](#production), "The smallest footprint").
 
 ## The addresses
 
@@ -283,8 +284,9 @@ STACK_PRODUCTS=gw,cms
 
 **Only some products.** `STACK_PRODUCTS` names the products that run, separated by commas
 without spaces: `gw`, `ap`, `cms`, `kb`, `bench`, `broker` and `agg` (or the repositories'
-names). Empty, or `all`, means every product. pacod-id and the shared layer always run. A product
-brings what it needs:
+names). Empty, or `all`, means every product. pacod-id, the edge and PostgreSQL always run, Qdrant
+while pacod-ap or pacod-kb does, and the add-ons as `STACK_ADDONS` says (below). A product brings
+what it needs:
 
 - `ap` needs the gateway.
 - `kb` needs the gateway and pacod-ap, because the embeddings service comes with pacod-ap.
@@ -312,6 +314,21 @@ After changing `STACK_PRODUCTS`, run `make up`, not `make start`: a product that
 its images built and its credentials from the bootstrap. A baseline holds the data of the products
 that ran when it was taken. After adding one, run `make baseline`, or the nightly reset leaves that
 product's data as it is.
+
+**Only some add-ons.** `STACK_ADDONS` names the add-ons that run: what no product needs to work.
+Empty, or `all`, means every add-on, as before; `none` means none. What a product that runs cannot
+do without runs anyway, and `make up` says so:
+
+| Add-on | What runs | Without it |
+|---|---|---|
+| `monitoring` | Prometheus, Alertmanager, Grafana, the trace collector (pacod-otel) and the exporters | the gateway sends no traces; the consoles' Monitoring and Metrics pages say that they are not set up; `grafana.` and `prometheus.` answer 502 |
+| `testing` | the gateway's tester, the load tests' agent and mock, and the mock provider (gw-mock) | the gateway console's Testing page says that testing is not set up. Kept while pacod-benchmark runs (it drives the agent and the mock); a demo stack keeps the mock provider, which its gateway answers through without a provider key |
+| `mail-sink` | the mail sink (pacod-mailpit, `mail.`) | nothing changes, as long as `STACK_SMTP_HOST` names a mail server: without one every mail goes to the sink, so it runs whatever `STACK_ADDONS` says |
+
+The gateway's private-address allow-lists name only the mocks that run. `make verify` checks that
+what is left out does not run, and skips its checks of Prometheus and Grafana without monitoring.
+After a change, run `make up`: it removes the containers of what is left out, and their data stays
+in their volumes. Like `STACK_PRODUCTS`, it can be set for one machine in `stack.local.env`.
 
 **Optional components** (`STACK_PROFILES`, comma-separated):
 
@@ -423,6 +440,32 @@ stored data must be its own (`PID_KEK`, `PID_TOKEN_PEPPER`, `PGW_KEK`, `PGW_KEY_
 home page. `make dc ARGS="..."` runs docker compose on the stack's project, for what the targets
 here do not do (a deployment restoring its data before the first start:
 `make dc ARGS="up -d --wait pacod-postgres"`).
+
+### The smallest footprint
+
+A production stack runs only what its products need with `STACK_ADDONS=none`
+([Only some add-ons](#configuration-stackenv-and-stacklocalenv)) and a mail server of its own. For
+the gateway, the broker and the aggregator:
+
+```sh
+# the deployment's stack.env
+STACK_MODE=production
+STACK_PRODUCTS=gw,broker,agg
+STACK_ADDONS=none                  # or monitoring, to keep Prometheus, Grafana and the alerts
+STACK_SMTP_HOST=smtp.example.com   # else every mail goes to the sink, which then runs
+```
+
+That runs `pacod-caddy`, `pacod-postgres`, `pacod-id`, `pacod-gw`, `gw-analytics`,
+`gw-clickhouse`, `gw-valkey`, `gw-console`, `gw-broker` (once the bootstrap has made its tokens),
+`pacod-broker`, `broker-console`, `pacod-aggregator`, `agg-scraper`, `agg-browser` and
+`agg-console`, plus `pacod-db-init` and `gw-preflight`, which stop after the start. Measured at
+rest (December 2026), all of them but the aggregator's use about 0.5 GiB together, ClickHouse the
+most (about 185 MiB). The aggregator's are not measured yet; its browser takes up to about 700 MB
+while it renders a page. Their memory limits add up to about 7.75 GiB (pacod-id has none here), so
+plan 8 GB of memory, as pacod-gw's runbook does for the gateway alone, and 4 CPUs. The images take
+about 4 GB. Building them takes far more memory and disk than running them (the build cache of the
+full stack is about 18 GB): on a small server, build elsewhere. Without monitoring nothing
+alerts: leave it out only where other monitoring watches the stack.
 
 ### Backups
 
@@ -624,12 +667,14 @@ pacod-demo before, the first `make up` copies the models over from the old `paco
   small overlay per repository ([overlays/](overlays/)) only removes published ports, points
   settings at the stack's files and sets the public addresses. The stack runs from
   `.state/compose.yml`, a copy that [scripts/render-env.sh](scripts/render-env.sh) makes without
-  the products `STACK_PRODUCTS` leaves out.
+  the products `STACK_PRODUCTS` leaves out. The add-ons (`STACK_ADDONS`) and Qdrant are compose
+  profiles instead, which render-env.sh turns on in `.state/profiles`: the gateway's mocks come
+  with the same files as its image builds.
 - **One of each shared component** ([platform.yml](platform.yml)): one Caddy, one PostgreSQL
   (a database and owner role per product), one Qdrant, one embeddings service, one pacod-id
   (one realm for every product, [config/pacod-id.toml](config/pacod-id.toml)), one gateway, one
   mail sink, and one monitoring stack (Prometheus, Alertmanager, Grafana, the OpenTelemetry
-  collector). Each `extends` the definition a repository already ships, and takes the products'
+  collector), the last two add-ons. Each `extends` the definition a repository already ships, and takes the products'
   contributions from their `platform/` directories: their Caddy site blocks, database scripts,
   Prometheus jobs, rules and dashboards.
 - **Product-owned stores stay with their product**: the gateway's ClickHouse (analytics) and

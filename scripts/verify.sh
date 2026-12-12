@@ -11,25 +11,54 @@ fails=0
 report() { printf '  %s  %s%s\n' "$1" "$2" "${3:+  $3}"; [ "$1" = FAIL ] && fails=$((fails + 1)); return 0; }
 # Whether a product runs; every one without .state/products.
 runs() { [ ! -f .state/products ] || grep -qw "$1" .state/products; }
-# Its arguments when the product runs: `$(when gw pacod-gw gw-mock)`.
+# Its arguments when the product runs: `$(when gw pacod-gw)`.
 when() { p=$1; shift; if runs "$p"; then echo "$@"; fi; }
 # A value of the rendered stack.env.
 setting() { sed -n "s/^$1=//p" .state/env/stack.env 2>/dev/null | tail -n 1 | tr -d "'"; }
+# Whether a compose profile is on (render-env.sh's .state/profiles): the add-ons that run (stack.env's
+# STACK_ADDONS) and Qdrant. A state rendered before the add-ons has every one on.
+profile() {
+	[ -n "$(setting STACK_ADDONS)" ] && [ -f .state/profiles ] || return 0
+	case ",$(cat .state/profiles)," in *,"$1",*) ;; *) return 1 ;; esac
+}
+# Its arguments when the profile is on, or when it is off: `$(with monitoring pacod-grafana)`.
+with() { p=$1; shift; if profile "$p"; then echo "$@"; fi; }
+without() { p=$1; shift; if ! profile "$p"; then echo "$@"; fi; }
 # The forwarders for applications on other machines that are on (render-env.sh's profiles).
 edges=
 if grep -q 'id-internal' .state/profiles 2>/dev/null; then edges="$edges id-internal-edge"; fi
 if grep -q 'gw-admin' .state/profiles 2>/dev/null; then edges="$edges gw-admin-edge"; fi
 
 echo "single instances (docker)"
-for name in pacod-caddy pacod-postgres pacod-qdrant $(when ap pacod-embeddings) pacod-id $(when gw pacod-gw gw-mock) \
-	pacod-mailpit pacod-prometheus pacod-alertmanager pacod-grafana pacod-otel $edges; do
+for name in pacod-caddy pacod-postgres $(with qdrant pacod-qdrant) $(when ap pacod-embeddings) pacod-id \
+	$(when gw pacod-gw $(with gw-mock gw-mock)) $(with mail-sink pacod-mailpit) \
+	$(with monitoring pacod-prometheus pacod-alertmanager pacod-grafana pacod-otel) $edges; do
 	n=$(docker ps --filter "name=^${name}$" --filter status=running -q | wc -l | tr -d ' ')
 	if [ "$n" = 1 ]; then report PASS "$name" "1 running"; else report FAIL "$name" "$n running"; fi
 done
 
+# What STACK_ADDONS leaves out (and Qdrant without a product that keeps vectors) does not run.
+off=$(echo $(without qdrant pacod-qdrant) $(without gw-mock gw-mock) $(without gw-testing gw-tester gw-load-agent gw-load-mock) \
+	$(without mail-sink pacod-mailpit) $(without monitoring pacod-prometheus pacod-alertmanager pacod-grafana pacod-otel \
+	pacod-postgres-exporter pacod-node-exporter pacod-cadvisor ap-pgbouncer-exporter ap-redis-exporter))
+if [ -n "$off" ]; then
+	running=
+	for name in $off; do
+		if [ -n "$(docker ps --filter "name=^${name}$" -q)" ]; then running="$running $name"; fi
+	done
+	if [ -z "$running" ]; then
+		report PASS "what is left out does not run" "add-ons: $(setting STACK_ADDONS)"
+	else
+		report FAIL "what is left out does not run" "running:$running (make up removes them)"
+	fi
+fi
+
 # No second edge, database server, vector store or monitoring stack in the stack (a forwarder for
-# other machines is a Caddy too, and checked below).
-for image in caddy postgres prom/prometheus grafana/grafana qdrant/qdrant; do
+# other machines is a Caddy too, and checked below); none of those left out (above).
+for pair in caddy:1 postgres:1 prom/prometheus:$(with monitoring 1) grafana/grafana:$(with monitoring 1) \
+	qdrant/qdrant:$(with qdrant 1); do
+	image=${pair%:*}
+	[ -n "${pair##*:}" ] || continue
 	n=$(docker ps --filter label=com.docker.compose.project=pacod-stack --format '{{.Image}} {{.Names}}' |
 		awk -v i="$image" 'index($1, i) == 1 && $2 !~ /exporter|db-init|-edge$/' | wc -l | tr -d ' ')
 	if [ "$n" = 1 ]; then report PASS "one $image container"; else report FAIL "one $image container" "$n running"; fi

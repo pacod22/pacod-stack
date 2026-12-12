@@ -8,6 +8,10 @@
 	shown, each tested as `contains ",gw," $on`; the flagships' section only with one of them. */ -}}
 {{- $on := printf ",%s," (env "STACK_PRODUCTS" | default "id,gw,ap,cms,kb,bench,broker,agg") }}
 {{- $flagships := or (contains ",gw," $on) (contains ",cms," $on) (contains ",ap," $on) }}
+{{- /* The add-ons that run (stack.env's STACK_ADDONS; `none` when none does): the tiles of Grafana
+	and Prometheus with monitoring, the mail viewer's with mail-sink. */ -}}
+{{- $addons := printf ",%s," (env "STACK_ADDONS" | default "monitoring,testing,mail-sink") }}
+{{- $monitoring := contains ",monitoring," $addons }}{{ $mailSink := contains ",mail-sink," $addons }}
 {{- /* The nightly reset (the Makefile's scheduler): on only with a time and a baseline. */ -}}
 {{- $reset := eq (env "STACK_RESET") "true" }}{{ $resetAt := env "STACK_RESET_TIME" }}{{ $resetTz := env "STACK_RESET_TIMEZONE" }}
 {{- /* Google (stack.env): a GA4 measurement id (G-...) or a Tag Manager container (GTM-...), and the
@@ -700,22 +704,22 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 		<div class="wrap">
 			<h2>The shared platform</h2>
 			<p class="sub">One of each common component, used by every product.</p>
-			<div class="grid">
+			<div class="grid">{{if $monitoring}}
 				<a class="tile" href="{{$s}}://grafana.{{$d}}{{$p}}/">
 					<strong>Grafana</strong>
 					<span>The dashboards of every product{{if $public}}. Asks for the admin's email and password.{{else}}; anonymous read access.{{end}}</span>
 					<code>grafana.{{$d}}{{$p}}</code>
-				</a>
+				</a>{{end}}{{if $mailSink}}
 				<a class="tile" href="{{$s}}://mail.{{$d}}{{$p}}/">
 					<strong>Mail</strong>
 					<span>Every mail the stack sends: invitations, confirmations, resets.{{if $public}} Asks for the admin's email and password.{{end}}</span>
 					<code>mail.{{$d}}{{$p}}</code>
-				</a>
+				</a>{{end}}{{if $monitoring}}
 				<a class="tile" href="{{$s}}://prometheus.{{$d}}{{$p}}/">
 					<strong>Prometheus</strong>
 					<span>The metrics behind the dashboards, for ad-hoc queries.{{if $public}} Asks for the admin's email and password.{{end}}</span>
 					<code>prometheus.{{$d}}{{$p}}</code>
-				</a>
+				</a>{{end}}
 				<a class="tile" href="https://github.com/pacod22/pacod-stack">
 					<strong>pacod-stack</strong>
 					<span>This setup: one configuration file, one <code style="display:inline;margin:0">make</code>.</span>

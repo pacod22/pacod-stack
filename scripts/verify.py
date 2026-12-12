@@ -29,11 +29,21 @@ PUBLIC = E.get("STACK_PUBLIC") == "true"
 # names; every one in an env file rendered before it. Only their checks run.
 ALL_PRODUCTS = ("gw", "ap", "cms", "kb", "bench", "broker", "agg")
 PRODUCTS = set(E.get("STACK_PRODUCTS", ",".join(("id", *ALL_PRODUCTS))).split(","))
+# The compose profiles that are on (render-env.sh's .state/profiles): the add-ons that run
+# (stack.env's STACK_ADDONS: monitoring, gw-testing, gw-mock, mail-sink) and Qdrant. A state rendered
+# before the add-ons has every one on.
+_PROFILES_FILE = Path("/state/profiles")
+PROFILES = (set(_PROFILES_FILE.read_text().strip().split(","))
+            if "STACK_ADDONS" in E and _PROFILES_FILE.exists() else None)
 fails = 0
 
 
 def product_runs(product: str | None) -> bool:
     return product is None or product in PRODUCTS
+
+
+def profile_on(profile: str | None) -> bool:
+    return profile is None or PROFILES is None or profile in PROFILES
 
 
 def report(ok: bool | None, name: str, detail: str = "") -> None:
@@ -125,18 +135,23 @@ def edge() -> None:
     ]:
         if product_runs(product):
             check(name, url, **kw)
-    if not PUBLIC:
+    # The add-ons' sites, while they run (STACK_ADDONS).
+    monitoring, mail_sink = profile_on("monitoring"), profile_on("mail-sink")
+    if not PUBLIC and monitoring:
         check("grafana", E["GRAFANA_ORIGIN"] + "/api/health")
     if PUBLIC:
         # Published beyond this machine: the mail viewer, Prometheus and Grafana ask for the
         # admin's sign-in.
         admin = base64.b64encode(f"{E['STACK_ADMIN_EMAIL']}:{E['STACK_ADMIN_PASSWORD']}".encode()).decode()
-        for name, url in [("mail", E["MAIL_ORIGIN"] + "/"), ("prometheus", E["PROMETHEUS_ORIGIN"] + "/"),
-                          ("grafana", E["GRAFANA_ORIGIN"] + "/api/health")]:
+        for name, url, on in [("mail", E["MAIL_ORIGIN"] + "/", mail_sink),
+                              ("prometheus", E["PROMETHEUS_ORIGIN"] + "/", monitoring),
+                              ("grafana", E["GRAFANA_ORIGIN"] + "/api/health", monitoring)]:
+            if not on:
+                continue
             check(f"{name} asks for a sign-in", url, want=(401,))
             check(f"{name} opens with the admin's", url, want=(200, 302),
                   headers={"Authorization": f"Basic {admin}"})
-    else:
+    elif mail_sink:
         check("mail", E["MAIL_ORIGIN"] + "/", want=(200,))
     # The home page answers at the bare domain. On pacod-net that name is the edge's (an alias),
     # except `localhost`, which is every container's own: there, ask the edge with its Host.
@@ -157,6 +172,11 @@ def edge() -> None:
 
 
 # ---- 2. Health of every service ------------------------------------------------------------------
+# The checks below of a service that runs only with its compose profile (an add-on, or Qdrant).
+PROFILE_OF = {"gw-tester": "gw-testing", "pacod-qdrant": "qdrant", "pacod-prometheus": "monitoring",
+              "pacod-alertmanager": "monitoring", "pacod-grafana": "monitoring"}
+
+
 def health() -> None:
     section("health (pacod-net)")
     for product, name, url in [
@@ -185,7 +205,7 @@ def health() -> None:
         (None, "pacod-alertmanager", "http://pacod-alertmanager:9093/-/ready"),
         (None, "pacod-grafana", "http://pacod-grafana:3000/api/health"),
     ]:
-        if product_runs(product):
+        if product_runs(product) and profile_on(PROFILE_OF.get(name)):
             check(name, url)
     if product_runs("kb"):
         status, body, _ = http("GET", "http://kb-ui:8080/kb/healthz")
@@ -195,6 +215,10 @@ def health() -> None:
             # Ready only with a current copy of its roles from pacod-id.
             check("kb-api", "http://kb-api:8000/health", contains='"identity": "fresh"')
 
+    # The rest is the monitoring add-on's (STACK_ADDONS).
+    if not profile_on("monitoring"):
+        print("  (Prometheus and Grafana not checked: STACK_ADDONS leaves the monitoring add-on out)", flush=True)
+        return
     # Prometheus: every target up (the app's ingestion only when it runs), but those of the products
     # that do not run: every product's scrape jobs stay (platform.yml), by the products' own names.
     status, body, _ = http("GET", "http://pacod-prometheus:9090/api/v1/targets?state=active")

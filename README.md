@@ -458,14 +458,15 @@ STACK_SMTP_HOST=smtp.example.com   # else every mail goes to the sink, which the
 That runs `pacod-caddy`, `pacod-postgres`, `pacod-id`, `pacod-gw`, `gw-analytics`,
 `gw-clickhouse`, `gw-valkey`, `gw-console`, `gw-broker` (once the bootstrap has made its tokens),
 `pacod-broker`, `broker-console`, `pacod-aggregator`, `agg-scraper`, `agg-browser` and
-`agg-console`, plus `pacod-db-init` and `gw-preflight`, which stop after the start. Measured at
-rest (December 2026), all of them but the aggregator's use about 0.5 GiB together, ClickHouse the
-most (about 185 MiB). The aggregator's are not measured yet; its browser takes up to about 700 MB
-while it renders a page. Their memory limits add up to about 7.75 GiB (pacod-id has none here), so
-plan 8 GB of memory, as pacod-gw's runbook does for the gateway alone, and 4 CPUs. The images take
-about 4 GB. Building them takes far more memory and disk than running them (the build cache of the
-full stack is about 18 GB): on a small server, build elsewhere. Without monitoring nothing
-alerts: leave it out only where other monitoring watches the stack.
+`agg-console`, plus `pacod-db-init` and `gw-preflight`, which stop after the start. Measured just
+after the start (December 2026), they use about 1.5 GiB together: ClickHouse about 720 MiB (it
+settles at about 200 MiB in a stack that has run for days), the aggregator's browser about 230 MiB
+(up to about 700 MB while it renders a page), PostgreSQL about 200 MiB, and each of the others under
+75 MiB. Their memory limits add up to about 7.75 GiB (pacod-id has none here), so plan 8 GB of
+memory, as pacod-gw's runbook does for the gateway alone, and 4 CPUs. The images take about 4.2 GB
+and the data starts below 100 MB. Building them takes far more memory and disk than running them
+(the build cache of the full stack is about 18 GB): on a small server, build elsewhere. Without
+monitoring nothing alerts: leave it out only where other monitoring watches the stack.
 
 ### Backups
 

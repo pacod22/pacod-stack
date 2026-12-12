@@ -5,6 +5,9 @@
 {{- $public := eq (env "STACK_PUBLIC") "true" }}{{ $reset := eq (env "STACK_RESET") "true" }}
 {{- /* The products that run (stack.env's STACK_PRODUCTS): only those are listed. */ -}}
 {{- $all := "id,gw,ap,cms,kb,bench,broker,agg" }}{{ $products := env "STACK_PRODUCTS" | default $all }}{{ $on := printf ",%s," $products -}}
+{{- /* The add-ons that run (stack.env's STACK_ADDONS; `none` when none does): Grafana and
+	Prometheus with monitoring, the mail viewer with mail-sink. */ -}}
+{{- $addons := printf ",%s," (env "STACK_ADDONS" | default "monitoring,testing,mail-sink") -}}
 # pacod demo
 
 > pacod, open source: a high-performance AI gateway (pacod-gw), an AI-assisted CMS (pacod-cms) and an easy agent builder (pacod-ap), working as one platform with one sign-in (pacod-id), beside a RAG knowledge base (pacod-kb), the gateway's benchmarks (pacod-benchmark) and a discovery broker (pacod-broker). This demo runs {{if eq $products $all}}all of them{{else}}those listed below{{end}} together on one machine.
@@ -26,13 +29,13 @@ Every person signs in through pacod-id; every model call goes through pacod-gw, 
 {{end}}{{if contains ",bench," $on}}- [pacod-benchmark]({{$s}}://bench.{{$d}}{{$p}}/): measures pacod-gw and other gateways over a matrix of settings; reports are published to the gateway console.
 {{end}}{{if contains ",broker," $on}}- [pacod-broker]({{$s}}://broker.{{$d}}{{$p}}/): a catalogue of models, MCP servers, agents and compute with prices, availability and reputation; its public API is at {{$s}}://broker-api.{{$d}}{{$p}}/v1 (POST /v1/discover, and MCP at /mcp).
 {{end}}{{if contains ",agg," $on}}- [pacod-aggregator]({{$s}}://agg.{{$d}}{{$p}}/): which LLM models each vendor offers, what they can do, which parameters they take and what they cost, read from the vendors' own pages; pacod-gw takes it once a day.
-{{end}}
+{{end}}{{if or (contains ",monitoring," $addons) (contains ",mail-sink," $addons)}}
 ## Platform
 
-- [Grafana]({{$s}}://grafana.{{$d}}{{$p}}/): the dashboards of every product{{if $public}}; asks for the admin's email and password{{end}}.
-- [Mail]({{$s}}://mail.{{$d}}{{$p}}/): every mail the stack sends{{if $public}}; asks for the admin's email and password{{end}}.
-- [Prometheus]({{$s}}://prometheus.{{$d}}{{$p}}/): the metrics, for ad-hoc queries{{if $public}}; asks for the admin's email and password{{end}}.
-
+{{if contains ",monitoring," $addons}}- [Grafana]({{$s}}://grafana.{{$d}}{{$p}}/): the dashboards of every product{{if $public}}; asks for the admin's email and password{{end}}.
+{{end}}{{if contains ",mail-sink," $addons}}- [Mail]({{$s}}://mail.{{$d}}{{$p}}/): every mail the stack sends{{if $public}}; asks for the admin's email and password{{end}}.
+{{end}}{{if contains ",monitoring," $addons}}- [Prometheus]({{$s}}://prometheus.{{$d}}{{$p}}/): the metrics, for ad-hoc queries{{if $public}}; asks for the admin's email and password{{end}}.
+{{end}}{{end}}
 ## Optional
 
 - [pacod on ai.pacod.io](https://ai.pacod.io): the overview of every project.

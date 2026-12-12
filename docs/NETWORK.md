@@ -97,16 +97,16 @@ own clients only.
 | `pacod-caddy` | the edge (Caddy 2.11.6) | as configured | gw, ap, cms, bench |
 | `pacod-postgres` | PostgreSQL 18.6 (kb standalone: 16) | 5432 | id, gw, ap, cms, kb, bench |
 | `pacod-db-init` | one-shot: runs every `platform/postgres/*-db.sh` against `pacod-postgres` | - | gw, ap, cms, kb, id, bench |
-| `pacod-qdrant` | Qdrant v1.19.2 | 6333, 6334 | ap, kb |
+| `pacod-qdrant` | Qdrant v1.19.2 (full stack: while ap or kb runs) | 6333, 6334 | ap, kb |
 | `pacod-embeddings` | bge-m3 embeddings + reranker (`/embed`, `/rerank`) | 8080 | defined in ap's app file |
 | `pacod-id` | identity provider | 8070 public, 8071 internal (`pacod-id-internal` on `pacod-admin-net`), 9170 metrics | gw, ap, cms, kb, bench, broker (pacod-id: its app file) |
 | `pacod-gw` | the gateway: full core, or gw-lite in cms/kb standalone | 8080 data plane, 8081 management (`pacod-gw-admin` on `pacod-admin-net`), 9100 metrics | cms, kb (lite) (pacod-gw: its app file) |
-| `gw-mock` | the gateway's mock LLM provider, with a mock MCP server (`/mcp`, `/mcp/legacy`) and a mock A2A agent (`/a2a`) for gw-smoke | 9000 | gw (dev), cms, kb |
+| `gw-mock` | (full stack: the add-on `testing`, and on a demo stack) the gateway's mock LLM provider, with a mock MCP server (`/mcp`, `/mcp/legacy`) and a mock A2A agent (`/a2a`) for gw-smoke | 9000 | gw (dev), cms, kb |
 | `pacod-broker` | the discovery broker | 8060 public API, 8061 admin (`pacod-broker-admin` on `pacod-admin-net`), 9160 metrics | its app file (pacod-broker) |
 | `pacod-aggregator` | model data for the gateway | 8150 catalogue, 8151 admin (`pacod-aggregator-admin` on `pacod-admin-net`), 9150 metrics | its app file (pacod-aggregator) |
-| `pacod-mailpit` | mail sink | 1025 SMTP, 8025 web | id, gw, ap, cms, kb, bench |
-| `pacod-prometheus`, `pacod-alertmanager`, `pacod-grafana`, `pacod-otel` | monitoring | 9090, 9093, 3000, 4317/4318 | gw, ap |
-| `pacod-node-exporter`, `pacod-cadvisor`, `pacod-postgres-exporter` | platform exporters | 9100, 8080, 9187 | ap |
+| `pacod-mailpit` | mail sink (full stack: the add-on `mail-sink`, and without `STACK_SMTP_HOST`) | 1025 SMTP, 8025 web | id, gw, ap, cms, kb, bench |
+| `pacod-prometheus`, `pacod-alertmanager`, `pacod-grafana`, `pacod-otel` | monitoring (full stack: the add-on `monitoring`) | 9090, 9093, 3000, 4317/4318 | gw, ap |
+| `pacod-node-exporter`, `pacod-cadvisor`, `pacod-postgres-exporter` | platform exporters (full stack: the add-on `monitoring`) | 9100, 8080, 9187 | ap |
 
 ### Product-owned stores (not shared, and why)
 

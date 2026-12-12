@@ -6,6 +6,10 @@
 # the store and the gateway must agree on it. The stack starts with the response cache on, while a
 # gateway's own default is off. The load tests' agent and mock run too, with the stack's agent
 # token: the console's load tests and pacod-benchmark share them.
+#
+# The tester, the load tests' agent and mock (profile gw-testing) and the mock provider (profile
+# gw-mock) are the testing add-on (stack.env's STACK_ADDONS); scripts/render-env.sh turns their
+# profiles on, and empties the settings that name them (and the monitoring stack) while they are off.
 services:
   gw-preflight:
     environment:
@@ -49,8 +53,11 @@ services:
       # With PGW_AUTH=oidc the first admin is pacod-id's bootstrap admin; no local admin.
       PGW_ADMIN_EMAIL: ""
       PGW_ADMIN_PASSWORD: ""
-      # The development mock, and the load tests' mock (pacod-gw's tester, pacod-benchmark).
-      PGW_EGRESS_ALLOW_PRIVATE: gw-mock,gw-load-mock
+      # The development mock, and the load tests' mock (pacod-gw's tester, pacod-benchmark): those
+      # of them that run (render-env.sh; empty without the testing add-on).
+      PGW_EGRESS_ALLOW_PRIVATE: ${STACK_GW_EGRESS}
+      # The trace collector of the monitoring add-on; empty without it: no traces.
+      PGW_OTLP_ENDPOINT: ${STACK_OTLP_ENDPOINT}
       # Tool servers and remote agents have their own list (organisation administrators name
       # them, not platform ones): ap-api, whose /mcp the bootstrap registers as the tool server
       # pacod-ap; the two mocks, whose /mcp and /a2a gw-smoke and pacod-benchmark call; and the
@@ -81,11 +88,15 @@ services:
     environment:
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
       PGW_INTERNAL_TOKEN: ${PGW_INTERNAL_TOKEN}
-      PGW_EGRESS_ALLOW_PRIVATE: gw-mock,gw-load-mock
+      PGW_EGRESS_ALLOW_PRIVATE: ${STACK_GW_EGRESS}
 
   gw-console:
     environment:
-      GRAFANA_URL: ${GRAFANA_ORIGIN}/
+      # Grafana, Prometheus and the tester while their add-ons run; empty otherwise, and the
+      # console's Monitoring, Metrics and Testing pages say that they are not set up.
+      GRAFANA_URL: ${STACK_GRAFANA_URL}${STACK_GRAFANA_URL:+/}
+      PROMETHEUS_URL: ${STACK_PROMETHEUS_URL}
+      TESTER_URL: ${STACK_GW_TESTER_URL}
       PGW_ID_ISSUER: ${PACOD_ID_ISSUER}
       PGW_UI_CLIENT_SECRET: ${PGW_UI_CLIENT_SECRET}
       PGW_UI_SESSION_SECRET: ${PGW_UI_SESSION_SECRET}
@@ -94,6 +105,7 @@ services:
       BENCH_URL: ${BENCH_ORIGIN}
 
   gw-tester:
+    profiles: [gw-testing]
     ports: !reset []
     environment:
       TESTER_ID_CLIENT_SECRET: ${TESTER_ID_CLIENT_SECRET}
@@ -101,17 +113,23 @@ services:
       TESTER_LOAD_AGENTS: local=http://gw-load-agent:8096
       TESTER_LOAD_TOKEN: ${TESTER_LOAD_TOKEN}
 
+  # The mock provider: on a demo stack always (its gateway answers through it without a provider
+  # key), on a production one with the testing add-on.
   gw-mock:
+    profiles: [gw-mock]
     ports: !reset []
 
   # The load tests' agent and mock (pacod-gw's docker-compose.load*.yml), with the stack's agent
-  # token instead of the development one; pacod-benchmark drives the same agent (overlays/bench.yml).
+  # token instead of the development one; pacod-benchmark drives the same agent (overlays/bench.yml),
+  # so they run while it does, whatever STACK_ADDONS says.
   gw-load-agent:
+    profiles: [gw-testing]
     ports: !reset []
     environment:
       LOAD_AGENT_TOKEN: ${TESTER_LOAD_TOKEN}
 
   gw-load-mock:
+    profiles: [gw-testing]
     ports: !reset []
 
   # The bridge to pacod-broker (pacod-gw's profile broker): it announces the templates and models

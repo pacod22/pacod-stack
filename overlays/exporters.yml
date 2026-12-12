@@ -1,10 +1,12 @@
 # Adapts pacod-ap's exporters (../pacod-ap/monitoring/docker-compose.exporters.yml) to the full
 # stack: the platform's (PostgreSQL, the host, the containers) and the app's (pgbouncer, Redis),
-# all scraped by the one pacod-prometheus, none published.
+# all scraped by the one pacod-prometheus, none published. They belong to the monitoring add-on
+# (stack.env's STACK_ADDONS): scripts/render-env.sh turns their profiles on with it.
 services:
   pacod-postgres-exporter:
+    profiles: [monitoring]
     ports: !reset []
-  # The app's two only while pacod-ap runs (stack.env's STACK_PRODUCTS: scripts/render-env.sh turns
+  # The app's two only while pacod-ap runs as well (stack.env's STACK_PRODUCTS: render-env.sh turns
   # the profile ap on): without its pgbouncer the first one exits, and restarts for ever.
   ap-pgbouncer-exporter:
     profiles: [ap]
@@ -13,6 +15,8 @@ services:
     profiles: [ap]
     ports: !reset []
   pacod-node-exporter:
+    profiles: [monitoring]
     ports: !reset []
   pacod-cadvisor:
+    profiles: [monitoring]
     ports: !reset []

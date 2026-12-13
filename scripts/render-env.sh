@@ -430,6 +430,31 @@ if addon testing || [ "$mode" != production ]; then gw_mock=true; fi
 if runs gw && [ "$gw_mock" = true ] && ! addon testing; then
 	echo "render-env: STACK_ADDONS runs the gateway's mock provider too (a demo stack's gateway answers through it)"
 fi
+# Azure OpenAI, opt-in (AZURE_OPENAI_*, stack.env.example): the bootstrap makes the gateway's
+# provider azure from these. Written with defaults: a stack.env from before has none of them.
+azure_endpoint=${AZURE_OPENAI_ENDPOINT:-}
+case $azure_endpoint in
+	"") ;;
+	mock)
+		if [ "$gw_mock" != true ]; then
+			echo "render-env: AZURE_OPENAI_ENDPOINT=mock needs the gateway's mock provider, which this stack" \
+				"does not run (STACK_ADDONS testing)" >&2
+			exit 1
+		fi ;;
+	https://*\?* | https://*#*)
+		echo "render-env: AZURE_OPENAI_ENDPOINT takes no query (no api-version): https://<resource>.openai.azure.com" >&2
+		exit 1 ;;
+	https://?*)
+		if [ -z "${AZURE_OPENAI_DEPLOYMENTS:-}" ] || [ -z "${AZURE_OPENAI_API_KEY:-}" ]; then
+			echo "render-env: AZURE_OPENAI_ENDPOINT needs AZURE_OPENAI_DEPLOYMENTS (stack.env) and" \
+				"AZURE_OPENAI_API_KEY (stack.local.env)" >&2
+			exit 1
+		fi ;;
+	*)
+		echo "render-env: AZURE_OPENAI_ENDPOINT is neither mock nor an https address" \
+			"(https://<resource>.openai.azure.com)" >&2
+		exit 1 ;;
+esac
 addons_on=
 for name in $all_addons; do
 	if addon "$name"; then addons_on=${addons_on:+$addons_on,}$name; fi
@@ -1160,6 +1185,9 @@ OPENAI_API_KEY=$OPENAI_API_KEY
 GEMINI_API_KEY=$GEMINI_API_KEY
 DEEPSEEK_API_KEY=$DEEPSEEK_API_KEY
 GLM_API_KEY=$GLM_API_KEY
+AZURE_OPENAI_ENDPOINT=$azure_endpoint
+AZURE_OPENAI_DEPLOYMENTS=${AZURE_OPENAI_DEPLOYMENTS:-}
+AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY:-}
 EOF
 
 # ---- the deployment's additions (README: Deployments) -------------------------------------------

@@ -379,10 +379,31 @@ def gateway() -> None:
                                body={"model": model, "messages": [{"role": "user", "content": "ping"}]})
         text = body["choices"][0]["message"]["content"] if status == 200 else str(body)[:120]
         report(status == 200, f"{product}: a chat completion", f"{status} {text[:50]!r}")
+    if keys:
+        azure(keys[0][0], creds.get(keys[0][1]))
     if product_runs("cms"):
         cms_stored_key(creds)
     if keys:
         response_cache(keys[0][0], creds.get(keys[0][1]), model)
+
+
+def azure(product: str, key: str | None) -> None:
+    """Azure OpenAI, when providers.env names a resource: a chat completion on its first
+    deployment's model, which the bootstrap made and granted."""
+    providers = gw.read_env(Path("/state/env/providers.env"))
+    endpoint = providers.get("AZURE_OPENAI_ENDPOINT", "")
+    if not endpoint or not key:
+        return
+    listed = [d.strip() for d in providers.get("AZURE_OPENAI_DEPLOYMENTS", "").split(",") if d.strip()]
+    deployment = (listed or [getattr(gw, "AZURE_MOCK_DEPLOYMENT", "gpt-5.6-luna")])[0]
+    if endpoint == "mock":
+        mock_script("pong from azure")
+    status, body, _ = http("POST", "http://pacod-gw:8080/v1/chat/completions", timeout=60,
+                           headers={"Authorization": f"Bearer {key}", "x-gw-cache": "off",
+                                    **AGENT_HEADERS.get(product, {})},
+                           body={"model": f"azure/{deployment}", "messages": [{"role": "user", "content": "ping"}]})
+    text = body["choices"][0]["message"]["content"] if status == 200 else str(body)[:120]
+    report(status == 200, f"azure: a chat completion on azure/{deployment}", f"{status} {text[:50]!r}")
 
 
 def cms_stored_key(creds: dict[str, str]) -> None:
@@ -591,7 +612,10 @@ def app() -> None:
                              "reason": "a pricing question", "needs_clarification": False, "follow_ups": []})
     planner = json.dumps({"is_complex": False, "tool_calls": [
         {"name": "get_fact", "args": {"fact_key": "plan_price_monthly", "variant": "plus"}}]})
-    if not any(gw.read_env(Path("/state/env/providers.env")).values()):
+    # The mock is scripted unless a provider's key switched the gateway to the live configuration
+    # (Azure OpenAI's settings do not).
+    providers = gw.read_env(Path("/state/env/providers.env"))
+    if not any(providers.get(var) for var in gw.PROVIDER_KEYS.values()):
         mock_script(classifier, planner)
     stamp = uuid.uuid4().hex[:8]
     status, text, _ = http("POST", "http://ap-api:8000/api/v1/chat", timeout=180, raw=True,

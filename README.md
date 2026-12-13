@@ -25,8 +25,8 @@ administration and its websites.
 
 - Docker with Compose 2.24 or newer, and make. Everything else (secret generation, the
   bootstrap, the checks) runs in containers.
-- The eight repositories checked out next to this one, on the branch with the shared-network
-  layout (`pacod-net`):
+- The eight repositories checked out next to this one, each on `main`, which has the
+  shared-network layout (`pacod-net`) the stack is made for:
 
   ```
   pacod/
@@ -595,8 +595,8 @@ migrate again at each start.
 `make build` rebuilds every product's image, not only the gateway's. That matters when the gateway
 and pacod-ap change together, as with registered agents. A stack whose pacod-ap image is older than
 the bootstrap would bind pacod-ap's keys to agents its calls do not name, and the gateway would
-refuse them. The gateway is built from the `../pacod-gw` checkout as it is, so check that branch
-out first.
+refuse them. The images are built from the checkouts as they are, `../pacod-gw` among them, so have
+each on `main`, pulled, first.
 
 When only some services are redeployed, a gateway release goes analytics first
 (`make redeploy S="gw-analytics pacod-gw"`; pacod-gw's runbook, section 6). An older analytics

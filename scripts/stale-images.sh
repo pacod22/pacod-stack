@@ -58,7 +58,7 @@ record)
 	while IFS=$tab read -r service image ctx; do
 		[ -n "$ctx" ] || continue
 		case " $* " in *" $service "*) ;; *) continue ;; esac
-		# An image two services build (gw-mock and gw-load-mock) is recorded once.
+		# An image two services name is recorded once.
 		case " $seen " in *" $image "*) continue ;; esac
 		id=$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null) || continue
 		commit=$(last_commit "$ctx")

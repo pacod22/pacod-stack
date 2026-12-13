@@ -131,6 +131,13 @@ services:
   gw-load-mock:
     profiles: [gw-testing]
     ports: !reset []
+    # The image gw-mock builds, not a build of its own: compose labels an image with the service
+    # that built it, so two builders made two images of the same mock, and whichever built last
+    # decided what both containers ran (a redeploy naming them in another order recreated both).
+    # gw-mock runs whenever this does (scripts/render-env.sh: the testing add-on runs it). Never
+    # pulled: a missing image is gw-mock's to build, not one to fetch from a registry.
+    build: !reset null
+    pull_policy: never
 
   # The bridge to pacod-broker (pacod-gw's profile broker): it announces the templates and models
   # offered on the broker, keeps their live state, and reports how calls went. Its tokens and its file come

@@ -27,23 +27,25 @@ if [ "${1:-}" = --missing ]; then
 	shift
 fi
 
-# Images already looked at. config --images names a service's dependencies too, and config
-# --services lists dependencies first, so what is new here is the service's own image.
-seen=
+# --missing: each service that builds an image, and the image it builds, tab-separated (as
+# scripts/stale-images.sh reads them: jq runs in the tools image, which make up makes first). Only
+# a builder's own image counts: an image that is only pulled (postgres) is not one to build for the
+# services that depend on it, and gw-load-mock runs the image gw-mock builds, so gw-mock builds it
+# whichever of the two comes first (the order of services that do not depend on each other changes
+# from one call to the next).
+TOOLS=pacod-stack-tools:dev
+if [ -n "$missing" ]; then
+	docker image inspect "$TOOLS" >/dev/null 2>&1 || { echo "build.sh --missing: no $TOOLS (make tools)" >&2; exit 1; }
+	own=$(compose config --format json | docker run --rm -i --network none --pull never "$TOOLS" jq -r \
+		'.name as $p | .services | to_entries[] | select(.value.build) |
+		[.key, (.value.image // ($p + "-" + .key))] | @tsv')
+fi
 built=
 for service in ${*:-$(compose config --services)}; do
 	if [ -n "$missing" ]; then
-		absent=
-		for image in $(compose config --images "$service"); do
-			case " $seen " in
-			*" $image "*) ;;
-			*)
-				seen="$seen $image"
-				docker image inspect "$image" >/dev/null 2>&1 || absent=1
-				;;
-			esac
-		done
-		[ -n "$absent" ] || continue
+		image=$(printf '%s\n' "$own" | awk -F '\t' -v s="$service" '$1 == s { print $2 }')
+		[ -n "$image" ] || continue
+		if docker image inspect "$image" >/dev/null 2>&1; then continue; fi
 	fi
 	compose build "$service"
 	built="$built $service"

@@ -54,12 +54,16 @@ case $mode in
 record)
 	[ $# -gt 0 ] || exit 0
 	new=
+	seen=
 	while IFS=$tab read -r service image ctx; do
 		[ -n "$ctx" ] || continue
 		case " $* " in *" $service "*) ;; *) continue ;; esac
+		# An image two services build (gw-mock and gw-load-mock) is recorded once.
+		case " $seen " in *" $image "*) continue ;; esac
 		id=$(docker image inspect -f '{{.Id}}' "$image" 2>/dev/null) || continue
 		commit=$(last_commit "$ctx")
 		[ -n "$commit" ] || continue
+		seen="$seen $image"
 		new="$new$image $id ${commit% *}
 "
 	done <<EOF
@@ -93,7 +97,8 @@ check)
 		hash=${commit% *}
 		changed=${commit#* }
 		built=$(printf %s "$created" | cut -c1-19 | tr -dc 0-9)
-		recorded=$(awk -v i="$image" '$1 == i { print $2, $3 }' "$records" 2>/dev/null)
+		# The image's last line: a record written before the fix above may hold it twice.
+		recorded=$(awk -v i="$image" '$1 == i { r = $2 " " $3 } END { if (r != "") print r }' "$records" 2>/dev/null)
 		if [ -n "$recorded" ] && [ "${recorded% *}" = "$id" ]; then
 			[ "${recorded#* }" != "$hash" ] || continue
 		else

@@ -9,7 +9,8 @@ products already ship, pointed at the stack's files instead of a checkout's.
 
 1. The gateway (pacod-ap's scripts/gw_bootstrap.py, imported): an admin token through the
    bootstrap admin's sign-in, the platform configuration (mock providers, or the real ones when
-   stack.env has a provider key), provider credentials, one gateway key per calling service
+   stack.env has a provider key), Azure OpenAI when stack.env names a resource (its provider and a
+   model per deployment, in production too), provider credentials, one gateway key per calling service
    (the app's four plus pacod-cms and pacod-kb), and the app's report and admin tokens.
 2. pacod-benchmark's admin token (BENCH_GW_ADMIN_TOKEN): a platform admin of the gateway, as the
    benchmark sets up and removes its own organisation, workspaces and keys for every run.
@@ -202,6 +203,13 @@ def gateway() -> gw.Api:
         say(f"gateway: {'real providers (a key is set in stack.local.env)' if live else 'the mock provider'}")
         api = gw.admin_api("dev", ADMIN_URL, ISSUER)
         gw.import_config(api, Path(str(gw.CONFIG).format(env=env)))
+    # Azure OpenAI, opt-in in stack.env (AZURE_OPENAI_*): added to whichever configuration is in
+    # place, a production gateway's included, as the operator named the resource; before the
+    # credentials, as it posts its own key. A pacod-ap older than Azure's support has no step.
+    if hasattr(gw, "ensure_azure"):
+        gw.ensure_azure(api)
+    elif gw.read_env(gw.PROVIDERS_ENV).get("AZURE_OPENAI_ENDPOINT"):
+        say("gateway: AZURE_OPENAI_ENDPOINT is set, but the running pacod-ap's bootstrap does not know Azure OpenAI")
     gw.ensure_credentials(api, rotate=False)
     if hasattr(gw, "ensure_agents"):
         if hasattr(gw, "KEY_AGENTS") and not AP_NAMES_AGENTS:

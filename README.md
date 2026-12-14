@@ -364,6 +364,22 @@ stack runs offline and `make verify` is deterministic, but chat answers are cann
 `stack.local.env`, then
 `make bootstrap`: the gateway is set up with the real providers.
 
+**Azure OpenAI.** Opt-in, beside the mock or the real providers. In `stack.env` set
+`AZURE_OPENAI_ENDPOINT` to the resource's endpoint (`https://<resource>.openai.azure.com`, as the
+Azure portal shows it) and `AZURE_OPENAI_DEPLOYMENTS` to its deployments, comma-separated; put one
+of its two keys into `stack.local.env` as `AZURE_OPENAI_API_KEY`. `make bootstrap` adds the
+gateway's provider `azure` and a model `azure/<deployment>` for each deployment, activated and
+granted. A deployment the resource lacks, or one the catalogue has no price for, stays a draft
+and is named in the output: price it in the gateway's console, then bootstrap again. Name
+deployments after their models (`gpt-5.6-luna`), as the portal does, so that prices and
+capabilities are found. Point `AP_PRIMARY_MODEL`, `CMS_AI_MODEL*` or `KB_*` at
+`azure/<deployment>` to use one. `AZURE_OPENAI_ENDPOINT=mock` uses the mock provider's emulation of
+Azure (deployment `gpt-5.6-luna` unless named), and `make verify` makes one chat completion on the
+first deployment. Unlike the other keys this applies to a production stack's gateway too, whose
+providers are otherwise its own: setting the variables is the operator's choice. A resource
+reached over a private endpoint is not supported (the gateway's egress allows only the stack's
+mocks as private hosts).
+
 **Model data.** The aggregator reads the OpenRouter and LiteLLM lists from the internet. Three mock
 providers name a vendor, so the models with real names take their prices and properties from it.
 Offline the catalogue stays empty, and `make verify` warns about that instead of failing.

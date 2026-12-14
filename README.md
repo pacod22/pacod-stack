@@ -367,15 +367,19 @@ stack runs offline and `make verify` is deterministic, but chat answers are cann
 **Azure OpenAI.** Opt-in, beside the mock or the real providers. In `stack.env` set
 `AZURE_OPENAI_ENDPOINT` to the resource's endpoint (`https://<resource>.openai.azure.com`, as the
 Azure portal shows it) and `AZURE_OPENAI_DEPLOYMENTS` to its deployments, comma-separated; put one
-of its two keys into `stack.local.env` as `AZURE_OPENAI_API_KEY`. `make bootstrap` adds the
-gateway's provider `azure` and a model `azure/<deployment>` for each deployment, activated and
-granted. A deployment the resource lacks, or one the catalogue has no price for, stays a draft
-and is named in the output: price it in the gateway's console, then bootstrap again. Name
-deployments after their models (`gpt-5.6-luna`), as the portal does, so that prices and
-capabilities are found. Point `AP_PRIMARY_MODEL`, `CMS_AI_MODEL*` or `KB_*` at
-`azure/<deployment>` to use one. `AZURE_OPENAI_ENDPOINT=mock` uses the mock provider's emulation of
-Azure (deployment `gpt-5.6-luna` unless named), and `make verify` makes one chat completion on the
-first deployment. Unlike the other keys this applies to a production stack's gateway too, whose
+of its two keys into `stack.local.env` as `AZURE_OPENAI_API_KEY`. A region's address
+(`https://<region>.api.cognitive.microsoft.com`, which the portal shows for a resource without a
+name of its own) is taken too, but whether Azure's v1 API answers there is not yet confirmed.
+`make bootstrap` adds the gateway's provider `azure` and a model `azure/<deployment>` for each
+deployment, activated and granted. A deployment the resource lacks, or one the catalogue has no
+price for, stays a draft and is named in the output: price it in the gateway's console, then
+bootstrap again. The bootstrap activates drafts only: a model retired or disabled in the console
+stays so. Name deployments after their models (`gpt-5.6-luna`), as the portal does, so that
+prices and capabilities are found. Point `AP_PRIMARY_MODEL`, `CMS_AI_MODEL*` or `KB_*` at
+`azure/<deployment>` to use one. `make verify` makes one chat completion on the first deployment:
+with a real resource, a real call. `AZURE_OPENAI_ENDPOINT=mock` uses the mock provider's emulation
+of Azure (deployment `gpt-5.6-luna` unless named), whose models are free; a real endpoint set
+later turns that off. Unlike the other keys this applies to a production stack's gateway too, whose
 providers are otherwise its own: setting the variables is the operator's choice. A resource
 reached over a private endpoint is not supported (the gateway's egress allows only the stack's
 mocks as private hosts).

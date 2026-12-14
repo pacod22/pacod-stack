@@ -394,6 +394,15 @@ mode, set `AGG_LLM_URL` and `AGG_LLM_MODEL` in `stack.env` and `AGG_LLM_KEY` in 
 `make up`. Until a mode is saved on Settings, it then uses standalone mode, and saving that page
 stores the mode it shows. The gateway's daily spending cap on its key does not apply in that mode,
 so set a limit at the provider.
+
+With an Azure OpenAI resource (above), `AGG_LLM_URL=azure` reads with one of its deployments,
+by the resource's own key. `AGG_LLM_MODEL` names the deployment, and `AGG_LLM_KEY` stays empty.
+`make up` refuses it without a real `AZURE_OPENAI_ENDPOINT`.
+
+The aggregator reads Azure's own pricing page too, for its Global Standard and Batch prices. Confirm
+the page on its console's Pages. A contract's discount, or a Data Zone deployment's higher price,
+is the gateway's provider's **price factor** (console: Providers, `azure`): 0.85 for 15% off, 1.1
+for Data Zone.
 `stack.env.example` lists the settings.
 
 ## Deployments: a platform's own configuration

@@ -455,6 +455,33 @@ case $azure_endpoint in
 			"(https://<resource>.openai.azure.com)" >&2
 		exit 1 ;;
 esac
+# The aggregator's endpoint in standalone mode (AGG_LLM_*, stack.env.example). AGG_LLM_URL=azure
+# reads with a deployment of the Azure OpenAI resource above: its v1 address and its key, so that the
+# key is kept in one place. AGG_LLM_MODEL names the deployment.
+agg_llm_url=${AGG_LLM_URL:-} agg_llm_key=${AGG_LLM_KEY:-} agg_llm_limit=${AGG_LLM_MAX_TOKENS_FIELD:-}
+if [ "$agg_llm_url" = azure ]; then
+	case $azure_endpoint in
+		https://?*) ;;
+		*)
+			echo "render-env: AGG_LLM_URL=azure reads with the stack's Azure OpenAI resource: set" \
+				"AZURE_OPENAI_ENDPOINT to its address (mock is the gateway's alone)" >&2
+			exit 1 ;;
+	esac
+	if [ -z "${AGG_LLM_MODEL:-}" ]; then
+		echo "render-env: AGG_LLM_URL=azure needs AGG_LLM_MODEL, the name of one of the resource's deployments" >&2
+		exit 1
+	fi
+	if [ -n "$agg_llm_key" ]; then
+		echo "render-env: AGG_LLM_URL=azure takes the resource's key, AZURE_OPENAI_API_KEY: leave AGG_LLM_KEY" \
+			"empty" >&2
+		exit 1
+	fi
+	agg_llm_url=${azure_endpoint%/}
+	agg_llm_url=${agg_llm_url%/openai/v1}
+	agg_llm_url=${agg_llm_url%/openai}/openai/v1
+	agg_llm_key=$AZURE_OPENAI_API_KEY
+	agg_llm_limit=${agg_llm_limit:-max_completion_tokens}
+fi
 addons_on=
 for name in $all_addons; do
 	if addon "$name"; then addons_on=${addons_on:+$addons_on,}$name; fi
@@ -1009,10 +1036,10 @@ if [ -z "${AGG_LLM_URL:-}" ] && [ -z "$agg_gw_model" ]; then
 fi
 cat > "$state/env/agg.env" <<EOF
 AGG_LOG_FORMAT=$log_format
-AGG_LLM_URL=${AGG_LLM_URL:-}
-AGG_LLM_KEY=${AGG_LLM_KEY:-}
+AGG_LLM_URL=$agg_llm_url
+AGG_LLM_KEY=$agg_llm_key
 AGG_LLM_MODEL=${AGG_LLM_MODEL:-}
-AGG_LLM_MAX_TOKENS_FIELD=${AGG_LLM_MAX_TOKENS_FIELD:-}
+AGG_LLM_MAX_TOKENS_FIELD=$agg_llm_limit
 AGG_GW_URL=http://pacod-gw:8080/v1
 AGG_GW_KEY=${AGG_GW_KEY:-}
 AGG_GW_MODEL=$agg_gw_model

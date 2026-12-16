@@ -335,8 +335,9 @@ in their volumes. Like `STACK_PRODUCTS`, it can be set for one machine in `stack
 - `ingestion` runs the app's document ingestion service and loads the starter agent's knowledge
   base (its corpus); without it the starter agent answers from its reference facts only. It is a
   ~10 GB image and may use 7 GiB of memory, so it wants 16 GiB for Docker.
-- `kb-levels` gives the knowledge base organisations, workspaces and private spaces: one more small
-  service, `kb-api` ([pacod-kb/docs/levels.md](../pacod-kb/docs/levels.md)). What is published
+- `kb-levels` is accepted and ignored. It once added the knowledge base's organisations,
+  workspaces and private spaces, `kb-api` ([pacod-kb/docs/levels.md](../pacod-kb/docs/levels.md)),
+  which now run whenever the knowledge base does. What is published
   there for AI agents is a tool server the gateway may reach, `http://kb-api:8000/mcp`
   ([pacod-kb/docs/agents.md](../pacod-kb/docs/agents.md): registering it), and is announced on
   pacod-broker while that runs. For pacod-ap's agents to read a person's private space too, where

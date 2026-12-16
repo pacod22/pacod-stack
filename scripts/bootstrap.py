@@ -450,7 +450,7 @@ def broker(api: gw.Api | None) -> None:
         mint("KB_BROKER_TOKEN", "pacod-stack kb broker", [("broker.consumer", "platform")])
     # Its levels announce what they publish with an account of their own: kb-pipeline, which opens
     # untrusted files, never has it.
-    if product_runs("kb") and "kb-levels" in os.environ.get("STACK_PROFILES", "").split(","):
+    if product_runs("kb"):
         mint("KB_ANNOUNCE_TOKEN", "pacod-stack kb announcer", [("broker.provider", "platform")])
     provisioner = gw.read_env(OUT).get("PACOD_ID_PROVISIONER_ACCOUNT")
     if provisioner and product_runs("cms"):

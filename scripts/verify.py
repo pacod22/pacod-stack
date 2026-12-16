@@ -211,9 +211,8 @@ def health() -> None:
         status, body, _ = http("GET", "http://kb-ui:8080/kb/healthz")
         ident = body.get("identity") if isinstance(body, dict) else None
         report(status == 200 and ident == "ready", "kb-ui signed in to pacod-id", f"identity={ident}")
-        if "kb-levels" in E.get("STACK_PROFILES", "").split(","):
-            # Ready only with a current copy of its roles from pacod-id.
-            check("kb-api", "http://kb-api:8000/health", contains='"identity": "fresh"')
+        # Ready only with a current copy of its roles from pacod-id.
+        check("kb-api", "http://kb-api:8000/health", contains='"identity": "fresh"')
 
     # The rest is the monitoring add-on's (STACK_ADDONS).
     if not profile_on("monitoring"):

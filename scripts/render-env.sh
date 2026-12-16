@@ -502,9 +502,10 @@ if addon testing; then gw_egress=${gw_egress:+$gw_egress,}gw-load-mock; fi
 # the stack's own (ap-api, and the mocks that run), then those of applications on other machines
 # (stack.env's STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE): names, addresses or ranges, separated by commas.
 tool_egress=ap-api${gw_egress:+,$gw_egress}
-# pacod-kb's levels (kb-api), on request: what they publish for AI agents is a tool server too.
+# pacod-kb's levels (kb-api), which run with kb (STACK_PROFILES's kb-levels, which once added them,
+# is accepted and ignored): what they publish for AI agents is a tool server too.
 kb_levels=false
-case ",$STACK_PROFILES," in *,kb-levels,*) kb_levels=true ;; esac
+if runs kb; then kb_levels=true; fi
 if [ "$kb_levels" = true ]; then tool_egress=$tool_egress,kb-api; fi
 for e_host in $(printf %s "${STACK_GW_TOOL_EGRESS_ALLOW_PRIVATE:-}" | tr ',' ' '); do
 	case $e_host in
@@ -1113,7 +1114,8 @@ MCP_SHARED_SECRET=$MCP_SHARED_SECRET
 EOF
 } > "$state/env/ap.container.env"
 
-# Compose profiles: the app's frontend always; its CPU ingestion and kb's levels on request.
+# Compose profiles: the app's frontend always; its CPU ingestion on request; kb-levels while kb runs,
+# for pacod-kb checkouts from before kb-api ran without it.
 profiles=ui
 case ",$STACK_PROFILES," in *,ingestion,*) profiles="$profiles,cpu" ;; esac
 if [ "$kb_levels" = true ]; then profiles="$profiles,kb-levels"; fi

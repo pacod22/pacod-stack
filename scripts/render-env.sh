@@ -990,7 +990,6 @@ QDRANT_MODE=server
 KB_STORAGE_BACKEND=database
 KB_ID_ISSUER=$(url id)
 KB_UI_ORIGIN=$(url kb)
-UI_FORWARDED_ALLOW_IPS=*
 KB_DATA=kb-data
 KB_MODEL_CACHE=pacod-hf-cache
 EMBEDDINGS_URL=http://pacod-embeddings:8080

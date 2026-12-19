@@ -81,7 +81,7 @@ own clients only.
   pacod-broker's own service is `pacod-broker`, a shared name: providers and consumers of every
   product reach it there (pacod-gw's bridge, `gw-broker`, carries the gateway's prefix).
 - **Volume keys** follow the same rule (`pacod-postgres-data`, `gw-clickhouse-data`,
-  `cms-mongo-data`, `kb-ui-data`, ...).
+  `cms-mongo-data`, `kb-api-data`, ...).
 - **One shared volume is external**, like the networks: `pacod-hf-cache`, the embedding models
   (`pacod-embeddings`, and pacod-kb's tokenizer in the full stack). Declared `external: true` in
   pacod-ap's app file and in `platform.yml`, and created by the Makefiles next to the networks

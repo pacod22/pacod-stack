@@ -526,7 +526,7 @@ everything gets a manifest and checksums (scripts/backup.sh lists the files):
   them elsewhere, and copy `secrets.env` again after an update that adds a secret. The manifest
   holds each secret's fingerprint (sixteen hex characters of its SHA-256), never the value.
 - **Not in it either:**
-  - caches and sessions (Redis, Valkey, kb-ui's sessions: people sign in again);
+  - caches and sessions (Redis, Valkey; `kb-ui-data`, the Python kb-ui's sessions, until it is removed);
   - the models, metrics, logs, the edge's data and the gateway's spool.
 - **`BACKUP_DIR`** must be outside this checkout and the deployment. A backup holds every entry,
   document and account in clear text: copy it off the machine encrypted.

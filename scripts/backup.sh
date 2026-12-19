@@ -21,8 +21,8 @@
 # stack.local.env and certs/. Together with a backup they open every stored credential; apart,
 # neither does. Keep a copy of them elsewhere: the manifest names each secret's fingerprint, and a
 # restore refuses a stack whose secrets differ (make init SECRETS_FROM=<that copy> first).
-# Not in it either: caches and sessions (Redis, Valkey, kb-ui's sessions: people sign in again),
-# the models, metrics, logs, the edge's own data and the gateway's spool.
+# Not in it either: caches and sessions (Redis, Valkey; kb-ui-data, the Python kb-ui's sessions,
+# until it is removed), the models, metrics, logs, the edge's own data and the gateway's spool.
 #
 # Each part is consistent in itself. They are taken one after another while the stack runs, so
 # what is written meanwhile may be in one part and not in another: pacod-kb's vectors can then lack

@@ -18,3 +18,7 @@ services:
 
   kb-ui:
     ports: !reset []
+    environment:
+      # Behind pacod-caddy, which adds the client's address last (XFF_DEPTH's default, 1). The
+      # image takes the scheme from X-Forwarded-Proto itself.
+      ADDRESS_HEADER: x-forwarded-for

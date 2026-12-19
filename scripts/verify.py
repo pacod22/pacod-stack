@@ -208,7 +208,7 @@ def health() -> None:
         if product_runs(product) and profile_on(PROFILE_OF.get(name)):
             check(name, url)
     if product_runs("kb"):
-        status, body, _ = http("GET", "http://kb-ui:8080/kb/healthz")
+        status, body, _ = http("GET", "http://kb-ui:3000/kb/healthz")
         ident = body.get("identity") if isinstance(body, dict) else None
         report(status == 200 and ident == "ready", "kb-ui signed in to pacod-id", f"identity={ident}")
         # Ready only with a current copy of its roles from pacod-id.

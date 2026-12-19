@@ -290,7 +290,7 @@ def sso() -> None:
         ("gw", "gateway console (pacod-gw)", E["GW_CONSOLE_ORIGIN"], "/auth/login", "/auth/callback"),
         ("cms", "cms studio (pacod-cms)", E["CMS_STUDIO_ORIGIN"], "/mgmt/oauth2/authorization/pacod-id",
          "/mgmt/oauth2/code/pacod-id"),
-        ("kb", "knowledge base (pacod-kb)", E["KB_ORIGIN"], "/kb/login", "/kb/auth/callback"),
+        ("kb", "knowledge base (pacod-kb)", E["KB_ORIGIN"], "/kb/auth/login", "/kb/auth/callback"),
         ("bench", "benchmark (pacod-benchmark)", E["BENCH_ORIGIN"], "/auth/login", "/auth/callback"),
         ("broker", "broker console (pacod-broker)", E["BROKER_ORIGIN"], "/auth/login", "/auth/callback"),
         ("agg", "aggregator console (pacod-aggregator)", E["AGG_CONSOLE_URL"], "/auth/login", "/auth/callback"),

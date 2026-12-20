@@ -122,8 +122,9 @@ need MONGO_PASSWORD hex 16
 need PACOD_PREVIEW_SECRET hex 32
 need METRICS_VISITOR_SALT hex 24
 
-# pacod-kb.
+# pacod-kb. kb-ui's own pipeline key adds and removes no document (pacod-kb's docs/levels.md).
 need PIPELINE_API_SECRET hex 32
+need PIPELINE_UI_SECRET hex 32
 need PIPELINE_LEVELS_SECRET hex 32
 need UI_SESSION_SECRET hex 32
 

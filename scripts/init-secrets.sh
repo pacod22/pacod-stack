@@ -122,10 +122,12 @@ need MONGO_PASSWORD hex 16
 need PACOD_PREVIEW_SECRET hex 32
 need METRICS_VISITOR_SALT hex 24
 
-# pacod-kb. kb-ui's own pipeline key adds and removes no document (pacod-kb's docs/levels.md).
+# pacod-kb. Only kb-api adds and removes documents (pacod-kb's docs/levels.md): kb-ui and the
+# operator's tools (CLI, dropzone, URL watches) go through it, the tools with KB_OPERATOR_SECRET.
 need PIPELINE_API_SECRET hex 32
 need PIPELINE_UI_SECRET hex 32
 need PIPELINE_LEVELS_SECRET hex 32
+need KB_OPERATOR_SECRET hex 32
 need UI_SESSION_SECRET hex 32
 
 # The first administrator's password, when stack.env leaves STACK_ADMIN_PASSWORD empty.

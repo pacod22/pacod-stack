@@ -629,40 +629,61 @@ def app() -> None:
 
 
 # ---- 6. The knowledge base: ingest, find, delete ---------------------------------------------------
+# The note goes in and out through kb-api, as the operator's tools do (pacod-kb's docs/levels.md):
+# the pipeline takes documents from kb-api alone. The search is the pipeline's.
 def kb() -> None:
-    section("knowledge base (pacod-kb: shared Qdrant, embeddings and PostgreSQL)")
+    section("knowledge base (pacod-kb: kb-api, shared Qdrant, embeddings and PostgreSQL)")
     key = {"X-API-Key": E["PIPELINE_API_SECRET"]}
+    if not E.get("KB_OPERATOR_SECRET"):
+        report(False, "the operator's key for kb-api", "KB_OPERATOR_SECRET is missing (make up makes it)")
+        return
+    op = {"X-KB-Operator-Key": E["KB_OPERATOR_SECRET"], "X-KB-Tool": "cli"}
+    _, projects, _ = http("GET", "http://kb-pipeline:8000/projects", headers=key)
+    active = projects.get("active") if isinstance(projects, dict) else None
+    status, listed, _ = http("GET", "http://kb-api:8000/v1/operator/spaces", headers=op)
+    spaces = listed.get("spaces", []) if isinstance(listed, dict) else []
+    space = next((s for s in spaces if s.get("project") == active), None)
+    if space is None:
+        report(False, "the active project's shared space", f"{status} {str(listed)[:120]}, project {active}")
+        return
     marker = f"zebrafinch{uuid.uuid4().hex[:6]}"
     doc = (f"# Demo note {marker}\n\nThe pacod stack stores this note to check that ingestion, the shared "
            f"embeddings service and the shared vector store work together. Codeword: {marker}.\n")
+    # Without the space's reading options kb-api takes no option, and the note needs none.
+    options = {"trusted": "true", "validate_language": "false"} if space.get("reading_options") else {}
     boundary = uuid.uuid4().hex
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{marker}.md\"\r\n"
             f"Content-Type: text/markdown\r\n\r\n{doc}\r\n"
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"trusted\"\r\n\r\ntrue\r\n"
-            f"--{boundary}\r\nContent-Disposition: form-data; name=\"validate_language\"\r\n\r\nfalse\r\n"
-            f"--{boundary}--\r\n").encode()
-    status, answer, _ = http("POST", "http://kb-pipeline:8000/ingest/file", body=body,
-                             headers={**key, "Content-Type": f"multipart/form-data; boundary={boundary}"})
-    job = answer.get("job_id") if isinstance(answer, dict) else None
-    if not job:
-        report(False, "ingest a document", f"{status} {str(answer)[:120]}")
+            + "".join(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
+                      for k, v in options.items())
+            + f"--{boundary}--\r\n").encode()
+    status, taken, _ = http("POST", f"http://kb-api:8000/v1/operator/spaces/{space['id']}/documents",
+                            body=body, headers={**op, "Content-Type": f"multipart/form-data; boundary={boundary}"})
+    row = taken.get("id") if isinstance(taken, dict) else None
+    if not row:
+        report(False, "ingest a document", f"{status} {str(taken)[:120]}")
         return
     state = "?"
     for _ in range(120):
-        _, j, _ = http("GET", f"http://kb-pipeline:8000/jobs/{job}", headers=key)
-        state = j.get("status", "?") if isinstance(j, dict) else "?"
-        if state not in ("pending", "running", "new", "?"):
+        _, d, _ = http("GET", f"http://kb-api:8000/v1/operator/documents/{row}", headers=op)
+        state = d.get("status", "?") if isinstance(d, dict) else "?"
+        if state in ("ok", "held", "failed"):
             break
         time.sleep(1)
-    report(state not in ("error", "pending", "running", "new"), "ingest a document", f"job {state}")
+    report(state == "ok", "ingest a document", f"{space['name']}: {state}")
     status, found, _ = http("POST", "http://kb-pipeline:8000/query", headers=key, timeout=60,
                             body={"query": f"codeword {marker}", "top_k": 5, "wrap_untrusted": False})
     hits = found.get("results", []) if isinstance(found, dict) else []
     mine = [h for h in hits if marker in h.get("text", "")]
     report(bool(mine), "find it again by search", f"{status}, {len(hits)} results")
-    for doc_id in {h["source_id"] for h in mine}:
-        status, _, _ = http("DELETE", f"http://kb-pipeline:8000/documents/{doc_id}", headers=key)
-        report(status == 200, "delete it", str(status))
+    status, _, _ = http("DELETE", f"http://kb-api:8000/v1/operator/documents/{row}", headers=op)
+    for _ in range(60):
+        if status != 202 or http("GET", f"http://kb-api:8000/v1/operator/documents/{row}", headers=op)[0] == 404:
+            break
+        time.sleep(1)
+    else:
+        status = 0
+    report(status == 202, "delete it", str(status) if status else "still there after 60 s")
 
 
 # ---- 7. The CMS --------------------------------------------------------------------------------

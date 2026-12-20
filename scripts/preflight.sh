@@ -63,7 +63,7 @@ for r in pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-bro
 	case $r in pacod-id) app=deploy/compose/docker-compose.yml ;; pacod-gw|pacod-broker|pacod-aggregator) app=deploy/docker-compose.yml ;;
 		pacod-ap) app=pacod-api/docker-compose.yml ;; *) app=docker-compose.yml ;; esac
 	if ! grep -q pacod-admin-net "../$r/$app" 2>/dev/null; then
-		bad "../$r ($branch) is from before pacod-admin-net: check out its branch pacod-admin-net, or one based on it (pacod-id: rebase pacod-vanga onto it)"
+		bad "../$r ($branch) is from before pacod-admin-net: check out its branch pacod-admin-net, or one based on it (a private branch: rebase it onto pacod-admin-net)"
 		continue
 	fi
 	ok "../$r ($branch)"

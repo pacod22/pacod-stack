@@ -515,6 +515,7 @@ everything gets a manifest and checksums (scripts/backup.sh lists the files):
 | Qdrant | a snapshot of each collection |
 | The CMS's MongoDB and files | `mongodump`, and `.state/cms/storage` |
 | Every other data volume | a tar archive (pacod-kb's files, the broker's state, pacod-ap's documents, ...) |
+| A deployment's own volumes | a tar archive each: the volumes its overlays declare `external` (made by its Makefile, outside the project, so that `make clean` leaves them). A restore makes a missing one the same way, without the project's labels |
 | The bootstrap's credentials | `.state/bootstrap.env` and `.state/broker/` |
 
 - **Not in it, on purpose:**

@@ -12,7 +12,8 @@
 #   clickhouse/<db>.zip, .counts  the gateway's analytics (usage, costs, tool calls): ClickHouse's BACKUP
 #   qdrant/<collection>.snapshot  every Qdrant collection (the products' vectors)
 #   mongo.archive.gz, mongo.counts  pacod-cms's MongoDB, when the CMS runs
-#   volumes/<volume>.tar.zst      every other data volume of the stack, and the CMS's files
+#   volumes/<volume>.tar.zst      every other data volume of the stack, a deployment's own volumes
+#                                 (the volumes its overlays declare external), the CMS's files
 #   state/                        the bootstrap's credentials (.state/bootstrap.env, .state/broker/)
 #   manifest.txt, SHA256SUMS
 #
@@ -256,6 +257,14 @@ archiver() { # DOCKER-RUN-ARGS... -- SCRIPT
 	docker run --rm --network none -e OWNER="$OWNER" "$@"
 }
 
+# The volumes the compose configuration declares external: a deployment's own, which its Makefile
+# makes outside the project (README: Deployments), so that make clean leaves them. jq runs in the
+# tools image.
+external_volumes() {
+	compose config --format json | docker run --rm -i --network none --pull never "$TOOLS" jq -r \
+		'.volumes // {} | to_entries[] | select(.value.external == true) | .value.name // .key' | sort -u
+}
+
 save_volumes() {
 	dumped=
 	for s in $DATA_SERVICES; do
@@ -264,6 +273,14 @@ save_volumes() {
 	set --
 	for v in $(docker volume ls -q --filter "label=com.docker.compose.project=$PROJECT" | sort); do
 		kept "$v" && set -- "$@" -v "$v:/volumes/$v:ro"
+	done
+	# A restore makes these without the project's labels again (volume-external in the manifest).
+	for v in $(external_volumes); do
+		case " $* " in *" $v:/volumes/"*) continue ;; esac
+		docker volume inspect "$v" > /dev/null 2>&1 || continue
+		kept "$v" || continue
+		set -- "$@" -v "$v:/volumes/$v:ro"
+		echo "volume-external: $v" >> "$manifest"
 	done
 	if runs cms && [ -d "$state/cms/storage" ]; then set -- "$@" -v "$state/cms/storage:/volumes/cms-storage:ro"; fi
 	[ $# -gt 0 ] || return 0
@@ -585,6 +602,10 @@ restore() {
 		if [ "$v" = cms-storage ]; then
 			mkdir -p "$state/cms/storage"
 			set -- -v "$state/cms/storage:/v"
+		elif field volume-external "$dir" | grep -qx "$v"; then
+			# A deployment's own volume, made as its Makefile makes it: no labels, outside the project.
+			docker volume inspect "$v" > /dev/null 2>&1 || docker volume create "$v" > /dev/null
+			set -- -v "$v:/v"
 		else
 			# Labelled as compose labels the volumes it makes, so that it takes this one as its own.
 			docker volume inspect "$v" > /dev/null 2>&1 || docker volume create --label "com.docker.compose.project=$PROJECT" \

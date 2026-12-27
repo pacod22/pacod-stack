@@ -111,7 +111,10 @@ pacod-web's `make seed` builds; pacod-web's `make blog-add` runs this target whe
 runs on the stack. Only the articles named are written, with their new tags and the pictures the
 website lacks. No page, menu, section, author or existing article changes, an article already
 there is skipped, and a number taken by another article stops it before anything is written. It
-needs a studio image built from pacod-cms 347ba12 or later, and says so otherwise.
+needs a studio image built from pacod-cms 347ba12 or later, and says so otherwise. The studio runs
+as the user who runs make, so it also needs the CMS's files (`.state/cms/storage`) to be that
+user's: files with another owner, from an import or a restore that kept them, stop `APPLY=1` with
+the command that gives them to you.
 
 ### HTTPS on a domain
 
@@ -567,11 +570,12 @@ make up && make verify
 Then it starts the databases only, restores each part, and compares the restored rows, points
 and documents with the backup's counts. Each database is restored as its product's role, as
 pacod-gw's restore does; the tables pacod-db-init makes before a product's first start are
-replaced by the backup's. `make up` then starts everything, and the products bring their schemas
-up to their own release. On a demo stack, that first `make up` keeps the restored data as the
-baseline. When
-something was written while the backup ran, pacod-kb's search can lack a document its database has:
-pacod-kb's `rebuild` of every project fixes it.
+replaced by the backup's. Every file keeps its owner, but for the CMS's: they go to the user who
+runs make, as the CMS runs as that user, whose id can differ on another machine. `make up` then
+starts everything, and the products bring their schemas up to their own release. On a demo
+stack, that first `make up` keeps the restored data as the baseline. When something was written
+while the backup ran, pacod-kb's search can lack a document its database has: pacod-kb's
+`rebuild` of every project fixes it.
 
 ## Applications on other machines
 

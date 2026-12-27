@@ -613,9 +613,13 @@ restore() {
 			set -- -v "$v:/v"
 		fi
 		say "volume: $v"
+		# Every file keeps its owner, but for the CMS's: the stack runs the CMS as the user who runs
+		# make (overlays/cms.yml), whose id can differ on this machine. Kept as they were, the
+		# website would show its pictures and the studio store no new one.
 		archiver "$@" -v "$dir/volumes:/b:ro" "$ARCHIVER" sh -euc '
 			find /v -mindepth 1 -delete
-			tar --numeric-owner -I zstd -C /v -xpf "/b/$0.tar.zst"' "$v"
+			tar --numeric-owner -I zstd -C /v -xpf "/b/$0.tar.zst"
+			[ "$0" != cms-storage ] || chown -R "$OWNER" /v' "$v"
 	done
 	if [ -f "$dir/state/bootstrap.env" ]; then cp "$dir/state/bootstrap.env" "$state/bootstrap.env"; fi
 	if [ -d "$dir/state/broker" ]; then

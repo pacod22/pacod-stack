@@ -436,11 +436,21 @@ cms-seed: render
 # and allowed on a production stack, since it only adds. SEED_DIR holds a seed.json and the files it
 # names (pacod-web's make seed writes one), mounted read-only: the studio's user must be able to read
 # them. A studio image without the command would start and do nothing, so its jar is looked into
-# first, in a one-off container of the same image.
+# first, in a one-off container of the same image. The studio runs as the user who runs make
+# (overlays/cms.yml), so CMS files that belong to anyone else (an import or a restore that kept
+# another machine's owners) stop it before it fails on its first new picture.
 cms-articles: render
 	@test -n "$(SITE)" && test -n "$(SEED_DIR)" && test -n "$(ARTICLES)" || { echo 'usage: make cms-articles SITE=<website id> SEED_DIR=<folder> ARTICLES=14,15,16 [APPLY=1]' >&2; exit 2; }
 	@test -f "$(abspath $(SEED_DIR))/seed.json" || { echo "cms-articles: $(abspath $(SEED_DIR)) holds no seed.json" >&2; exit 2; }
 	@$(call runs,cms) || { echo "cms-articles: pacod-cms does not run: add cms to STACK_PRODUCTS (stack.env, or stack.local.env for this machine), then make up" >&2; exit 1; }
+	@other=$$(if [ -d .state/cms/storage ]; then find .state/cms/storage ! -user "$$(id -u)" 2>&1 | head -n 1; fi); \
+	if [ -n "$$other" ]; then \
+		echo "cms-articles: the CMS's files are not all yours, though the studio runs as you (overlays/cms.yml): $$other" >&2; \
+		echo "  so it stores no new picture (\"Failed to store image file\"). Give them to you; the website keeps running:" >&2; \
+		echo "  docker run --rm -v \"$(CURDIR)/.state/cms/storage:/s\" alpine:3.24.3 chown -R \"$$(id -u):$$(id -g)\" /s" >&2; \
+		if [ -n "$(APPLY)" ]; then exit 1; fi; \
+		echo "  (a dry run writes nothing, so it goes on; APPLY=1 stops here)" >&2; \
+	fi
 	@jar=$$($(CMS_RUN) --entrypoint unzip cms-studio -l /app/app.jar 2>&1) || \
 		{ echo "cms-articles: could not look into the studio's jar (/app/app.jar, with unzip):" >&2; printf '%s\n' "$$jar" | tail -n 5 >&2; exit 1; }; \
 	printf '%s\n' "$$jar" | grep -q 'studio/site/SeedArticlesCommand' || \

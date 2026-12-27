@@ -96,6 +96,9 @@ else
 fi
 expected=" pacod-id pacod-gw gw-console gw-analytics gw-tester ap-frontend ap-api ap-admin-api cms-studio kb-ui kb-api bench-api bench-ui pacod-broker broker-console gw-broker pacod-aggregator agg-scraper agg-console "
 for e in $edges; do expected="$expected$e "; done
+# A deployment's own service that calls them declares it, with a label in its overlay.
+expected="$expected$(docker ps --filter label=com.docker.compose.project=pacod-stack \
+	--filter label=io.pacod.stack.admin-net --format '{{.Names}}' | tr '\n' ' ')"
 others=
 for c in $(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' pacod-admin-net 2>/dev/null); do
 	case "$expected" in *" $c "*) ;; *) others="$others$c " ;; esac

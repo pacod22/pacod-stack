@@ -63,10 +63,14 @@ TOOLS_RUN = docker run --rm --network pacod-net --network pacod-admin-net --user
 RECREATE := ap-api ap-admin-api ap-improvement-loop-worker ap-newsletter-worker cms-studio kb-pipeline \
 	kb-api bench-api pacod-gw pacod-aggregator
 # A one-off CMS studio container running one of its commands (pacod-cms's STUDIO_CLI): no web
-# server, bootstrap, pacod-id or jobs.
-CMS_CLI = $(COMPOSE) run --rm --no-deps -T cms-studio --spring.main.web-application-type=none \
+# server, bootstrap, pacod-id, jobs or announcing on pacod-broker. CMS_RUN takes compose's own
+# options before the service (cms-articles mounts a folder); CMS_CLI is the whole of it.
+CMS_RUN = $(COMPOSE) run --rm --no-deps -T
+CMS_ARGS = --spring.main.web-application-type=none \
 	--pacod.bootstrap.enabled=false --pacod.id.enabled=false --pacod.jobs.runner.enabled=false \
+	--pacod.broker.announce=false \
 	--logging.level.root=WARN --logging.level.io.pacod.cms.studio.site=INFO --app.log.dir=/tmp/logs
+CMS_CLI = $(CMS_RUN) cms-studio $(CMS_ARGS)
 WAIT := --wait --wait-timeout 2400
 # pacod-id's own checks (check-config) of its configuration with the other applications' clients
 # (id-apps/, appended by render-env.sh), in a one-off pacod-id container with the real one's
@@ -81,7 +85,7 @@ HF_CACHE := pacod-hf-cache
 HF_CACHE_OLD := pacod-demo_pacod-hf-cache
 
 .PHONY: help up run start redeploy restart verify down stop clean remove build status ps logs urls bootstrap \
-	preflight network tools init render seed hosts config shots cms-space cms-seed \
+	preflight network tools init render seed hosts config shots cms-space cms-seed cms-articles \
 	baseline first-baseline reset scheduler reset-image google prune migrate id-check test dc \
 	backup backup-test restore
 
@@ -110,6 +114,7 @@ help:
 	@echo "  make restore FROM=<backup>       into a new stack, before its first start (after make init SECRETS_FROM=...)"
 	@echo "  make cms-space create the CMS's Starward website (magazine design) on a stack without it"
 	@echo "  make cms-seed SITE=<id> [DEMO=space]   the demo content into a CMS website without articles"
+	@echo "  make cms-articles SITE=<id> SEED_DIR=<folder> ARTICLES=14,15 [APPLY=1]   a seed's new articles into a CMS website"
 	@echo "  make google    write Starward's Google settings (stack.env) into the CMS again"
 	@echo "  make hosts     /etc/hosts lines (Safari and *.localhost, or a domain before its DNS;"
 	@echo "                 ADDR=<the server's address>: for the other machines on a local network)"
@@ -423,6 +428,25 @@ cms-seed: render
 	@test -n "$(SITE)" || { echo 'usage: make cms-seed SITE=<website id: demo, minimal, space> [DEMO=space]'; exit 2; }
 	@$(call runs,cms) || { echo "cms-seed: pacod-cms does not run: add cms to STACK_PRODUCTS (stack.env, or stack.local.env for this machine), then make up" >&2; exit 1; }
 	$(CMS_CLI) --seed-demo --site-id="$(SITE)" $(if $(DEMO),--demo="$(DEMO)")
+
+# A seed's new articles into an existing CMS website, and nothing else (pacod-cms's `make
+# seed-articles`): no page, menu, section, author or existing article is touched. An article there
+# already under its title is skipped; a number taken by another article, or a section, author or
+# linked article the website lacks, stops it before anything is written. A dry run unless APPLY=1,
+# and allowed on a production stack, since it only adds. SEED_DIR holds a seed.json and the files it
+# names (pacod-web's make seed writes one), mounted read-only: the studio's user must be able to read
+# them. A studio image without the command would start and do nothing, so its jar is looked into
+# first, in a one-off container of the same image.
+cms-articles: render
+	@test -n "$(SITE)" && test -n "$(SEED_DIR)" && test -n "$(ARTICLES)" || { echo 'usage: make cms-articles SITE=<website id> SEED_DIR=<folder> ARTICLES=14,15,16 [APPLY=1]' >&2; exit 2; }
+	@test -f "$(abspath $(SEED_DIR))/seed.json" || { echo "cms-articles: $(abspath $(SEED_DIR)) holds no seed.json" >&2; exit 2; }
+	@$(call runs,cms) || { echo "cms-articles: pacod-cms does not run: add cms to STACK_PRODUCTS (stack.env, or stack.local.env for this machine), then make up" >&2; exit 1; }
+	@jar=$$($(CMS_RUN) --entrypoint unzip cms-studio -l /app/app.jar 2>&1) || \
+		{ echo "cms-articles: could not look into the studio's jar (/app/app.jar, with unzip):" >&2; printf '%s\n' "$$jar" | tail -n 5 >&2; exit 1; }; \
+	printf '%s\n' "$$jar" | grep -q 'studio/site/SeedArticlesCommand' || \
+		{ echo "cms-articles: the studio's image has no --seed-articles (pacod-cms 347ba12, 2026-11-15, on): git pull ../pacod-cms, then make redeploy S=cms-studio" >&2; exit 1; }
+	$(CMS_RUN) -v "$(abspath $(SEED_DIR)):/seed:ro" cms-studio $(CMS_ARGS) \
+		--seed-articles --site-id="$(SITE)" --seed-dir=/seed --articles="$(ARTICLES)" $(if $(APPLY),--apply)
 
 # ---- stop, remove ---------------------------------------------------------------------------------
 

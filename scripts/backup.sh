@@ -423,13 +423,19 @@ wait_for() { # SECONDS COMMAND...
 	done
 }
 
+# A test container with the data restored into it. The database images keep theirs in a volume of
+# their own, unnamed: without -v docker would leave it behind, a readable copy of the backup.
+discard() { # CONTAINER...
+	docker rm -fv "$@" > /dev/null
+}
+
 # Each part into a container of the image the stack ran, on a network of its own that reaches
 # nothing, one after another; then the counts against the backup's.
 test_backup() {
 	opened "$1"
 	net=$TEST-$$
 	tmp=$(mktemp -d)
-	trap 'docker rm -f "$TEST-pg" "$TEST-ch" "$TEST-qdrant" "$TEST-mongo" > /dev/null 2>&1; docker network rm "$net" > /dev/null 2>&1; rm -rf "$tmp"' EXIT
+	trap 'discard "$TEST-pg" "$TEST-ch" "$TEST-qdrant" "$TEST-mongo" 2> /dev/null; docker network rm "$net" > /dev/null 2>&1; rm -rf "$tmp"' EXIT
 	trap 'exit 130' INT TERM
 	docker network create --internal "$net" > /dev/null
 
@@ -446,7 +452,7 @@ test_backup() {
 			pg_restore_db "$TEST-pg" "$db" "$owner" "$dir/postgres/$db.dump"
 			report "$db" "$(pg_compare "$TEST-pg" "$db" "$dir/postgres/$db.counts")"
 		done
-		docker rm -f "$TEST-pg" > /dev/null
+		discard "$TEST-pg"
 	fi
 
 	if [ -n "$(field clickhouse-db "$dir")" ]; then
@@ -464,7 +470,7 @@ test_backup() {
 		wait_for 90 ch_q "$TEST-ch" 'SELECT 1' || die "the test's ClickHouse did not start"
 		ch_restore_db "$TEST-ch" "$db" "$dir/clickhouse/$db.zip"
 		report "$db" "$(ch_compare "$TEST-ch" "$db" "$dir/clickhouse/$db.counts")"
-		docker rm -f "$TEST-ch" > /dev/null
+		discard "$TEST-ch"
 	fi
 
 	if [ -n "$(field qdrant-collection "$dir")" ]; then
@@ -474,7 +480,7 @@ test_backup() {
 		qdrant_restore "$net" "$TEST-qdrant"
 		field qdrant-collection "$dir" > "$tmp/qdrant"
 		report "$(wc -l < "$tmp/qdrant" | tr -d ' ') collections" "$(qdrant_compare "$net" "$TEST-qdrant" "$tmp/qdrant")"
-		docker rm -f "$TEST-qdrant" > /dev/null
+		discard "$TEST-qdrant"
 	fi
 
 	if [ -f "$dir/mongo.archive.gz" ]; then
@@ -485,7 +491,7 @@ test_backup() {
 			die "the test's MongoDB did not start"
 		mongo_restore "$TEST-mongo" "$dir/mongo.archive.gz"
 		report "$(wc -l < "$dir/mongo.counts" | tr -d ' ') collections" "$(mongo_compare "$TEST-mongo" "$dir/mongo.counts")"
-		docker rm -f "$TEST-mongo" > /dev/null
+		discard "$TEST-mongo"
 	fi
 
 	if [ -d "$dir/volumes" ]; then

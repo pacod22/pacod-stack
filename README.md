@@ -448,6 +448,10 @@ What a deployment directory holds (only `stack.env` is required):
 - **The deployment's own sites** read their variables from its `env/caddy.env` (the edge's
   `env_file`), e.g. a second domain's addresses and its `tls` line. The edge's network aliases for
   their host names, so that containers reach them through the edge, go in `overlays/platform.yml`.
+- **A service of the deployment's that calls an internal listener** (pacod-id's `:8071`, the
+  gateway's management API) joins `pacod-admin-net` and says so with the label
+  `io.pacod.stack.admin-net: caller` in `overlays/deployment.yml`. `make verify` fails on any other
+  container it finds there.
 - **Checked as the stack's own are:** `make id-check` runs pacod-id's checks on the merged
   configuration, and `make config` compose's on the merged compose files.
 - Without `STACK_DEPLOYMENT` nothing changes: this checkout's `stack.env`, `certs/` and `id-apps/`.

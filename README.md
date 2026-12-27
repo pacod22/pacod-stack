@@ -104,6 +104,15 @@ recreates just those services; see [Re-deploying](#re-deploying).)
      old Starward back: keep the whole procedure clear of that time. `make baseline` keeps
      everything else as it is at that moment too, so run it right after the step above.
 
+**New articles into a website** that has content already, a production stack's included:
+`make cms-articles SITE=<website id> SEED_DIR=<folder> ARTICLES=14,15,16` reports what it would add,
+and `APPLY=1` adds it. The folder is a seed, a `seed.json` with the files it names, such as the one
+pacod-web's `make seed` builds; pacod-web's `make blog-add` runs this target when its website's CMS
+runs on the stack. Only the articles named are written, with their new tags and the pictures the
+website lacks. No page, menu, section, author or existing article changes, an article already
+there is skipped, and a number taken by another article stops it before anything is written. It
+needs a studio image built from pacod-cms 347ba12 or later, and says so otherwise.
+
 ### HTTPS on a domain
 
 With `STACK_TLS_CERT` and `STACK_TLS_KEY` set, the stack answers on HTTPS (`STACK_HTTPS_PORT`, 443)
@@ -448,7 +457,7 @@ data, not a showcase:
 | | demo (the default) | production |
 |---|---|---|
 | The nightly reset | at `STACK_RESET_TIME` | none: `STACK_RESET_TIME` must be empty; `make baseline` and `make reset` refuse |
-| Demo content | the CMS's demo websites; the app's starter facts and dev users (`make seed`) | none: `make seed` makes the app's tables only; `make cms-space` and `make cms-seed` refuse |
+| Demo content | the CMS's demo websites; the app's starter facts and dev users (`make seed`) | none: `make seed` makes the app's tables only; `make cms-space` and `make cms-seed` refuse (`make cms-articles` only adds, and works) |
 | The app's dev tokens | on a stack kept on this machine | off |
 | The app's mode (pacod-ap's `APP_ENV`) | `development` on a stack kept on this machine, `production` when published | `production` |
 | The CMS's Spring profile | `prod` over HTTPS, `dev` over plain HTTP | `prod` (`make preflight` wants HTTPS) |

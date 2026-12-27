@@ -553,7 +553,7 @@ everything gets a manifest and checksums (scripts/backup.sh lists the files):
 - **`make backup-test`** checks what a backup holds without touching the stack. It checks the
   checksums, then restores each part into a container of the image the stack ran, on a network of
   its own that reaches nothing. It compares the rows, points, documents and files with the backup's
-  counts, and removes the containers.
+  counts, and removes the containers with what was restored into them.
 
 **Restoring**, into a new stack before its first start (a new server, or after `make clean`):
 

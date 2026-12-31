@@ -740,7 +740,9 @@ A new product also goes into the `project` list of
 [publish-images.yml](.github/workflows/publish-images.yml). `make test` checks both files.
 Development and test images (mock sign-in, the aggregator's mock, this stack's own tools) are left
 out; `pacod-gw-mock` is in, because load tests and pacod-benchmark run it. `pacod-embeddings` is the
-CPU build: a host with an AMD GPU builds its own.
+CPU build: a host with an AMD GPU builds its own. `pacod-ap-ingestion` (pacod-ap's `gpu` profile) is
+left out too: it holds marker-pdf's model weights, whose licence (a modified Open RAIL-M) limits
+their commercial use, so whoever needs it builds it from pacod-ap.
 
 This stack goes on building its images from the checkouts. A product on its own runs the published
 ones through its compose file's registry setting, for example `PGW_REGISTRY=pacod22/` and

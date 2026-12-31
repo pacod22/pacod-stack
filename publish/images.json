@@ -106,11 +106,6 @@
         },
         { "name": "frontend", "images": [{ "image": "pacod-ap-frontend", "file": "pacod-ui/frontend/Dockerfile", "context": "pacod-ui/frontend" }] },
         {
-          "name": "ingestion",
-          "large": true,
-          "images": [{ "image": "pacod-ap-ingestion", "file": "pacod-api/docker/ingestion.Dockerfile", "context": "pacod-api" }]
-        },
-        {
           "name": "ingestion-cpu",
           "large": true,
           "images": [{ "image": "pacod-ap-ingestion-cpu", "file": "pacod-api/docker/ingestion_cpu.Dockerfile", "context": "pacod-api" }]

@@ -1,0 +1,95 @@
+name: Publish images
+
+# Builds the products' images and publishes them on Docker Hub (docker.io/pacod22/...). Only a
+# person starts it: Actions, "Publish images", "Run workflow" (README: Publishing the images).
+# Never add another trigger here; scripts/test_images.py checks that there is none.
+#
+# What is built is in publish/images.json, and how in scripts/images.py. Each project is a run of
+# publish-project.yml of its own, so one that fails does not stop the others.
+#
+# Actions are pinned to a commit; the comment names the release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: Which project's images
+        type: choice
+        default: all
+        options:
+          - all
+          - pacod-gw
+          - pacod-aggregator
+          - pacod-broker
+          - pacod-benchmark
+          - pacod-id
+          - pacod-cms
+          - pacod-kb
+          - pacod-gate
+          - pacod-ap
+      ref:
+        description: The branch, tag or full commit id of the project to build
+        type: string
+        default: main
+        required: true
+      version:
+        description: The version to tag (empty - the one in the project's files). Give one for a branch, such as 0.1.0-test
+        type: string
+        default: ""
+      latest:
+        description: Also move the tag "latest" (untick it for a branch)
+        type: boolean
+        default: true
+      push:
+        description: Publish on Docker Hub (untick - only build, to see that it works)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    name: Check the settings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      projects: ${{ steps.select.outputs.projects }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          PROJECT: ${{ inputs.project }}
+          VERSION: ${{ inputs.version }}
+        run: python3 -I scripts/images.py select "$PROJECT" --version="$VERSION" >> "$GITHUB_OUTPUT"
+      - name: The token for Docker Hub is set
+        if: inputs.push
+        env:
+          HAS_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+        run: |
+          [ "$HAS_TOKEN" = true ] && exit 0
+          echo "::error::The secret DOCKERHUB_TOKEN is missing (README: Publishing the images)"
+          exit 1
+
+  project:
+    name: ${{ matrix.project }}
+    needs: select
+    strategy:
+      fail-fast: false
+      matrix:
+        project: ${{ fromJSON(needs.select.outputs.projects) }}
+    # One run of a project at a time: two would move the same tags. Of several that wait, GitHub
+    # keeps the newest. Not one group for the workflow, where a project would cancel another's.
+    concurrency:
+      group: publish-${{ matrix.project }}
+    uses: ./.github/workflows/publish-project.yml
+    with:
+      project: ${{ matrix.project }}
+      ref: ${{ inputs.ref }}
+      version: ${{ inputs.version }}
+      latest: ${{ inputs.latest }}
+      push: ${{ inputs.push }}
+    secrets:
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}

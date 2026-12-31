@@ -699,6 +699,54 @@ Docker volume `pacod-hf-cache`, made by `make up` / `make start`. It belongs to 
 `make clean MODELS=1` deletes it, unless another stack still mounts it. On a machine that ran
 pacod-demo before, the first `make up` copies the models over from the old `pacod-demo_pacod-hf-cache`.
 
+## Publishing the images
+
+The products' images are published on Docker Hub, under
+[pacod22](https://hub.docker.com/u/pacod22), by a GitHub workflow that only a person starts:
+**Actions → Publish images → Run workflow**, or
+
+```sh
+gh workflow run publish-images.yml -f project=pacod-gw                 # one project
+gh workflow run publish-images.yml -f project=all                      # all nine
+gh workflow run publish-images.yml -f project=pacod-gw -f push=false   # build only, publish nothing
+```
+
+| Input | Default | |
+|---|---|---|
+| `project` | `all` | one product, or all of them; one that fails does not stop the others |
+| `ref` | `main` | the product's branch, tag or full commit id |
+| `version` | the one in the product's files | for one product only, not with `all` |
+| `latest` | yes | also move the tag `latest` |
+| `push` | yes | no: build everything and publish nothing |
+
+It builds from GitHub, not from the checkouts here, so push first. Every image is built for amd64 and
+arm64 and gets the tags `<version>`, `sha-<commit>` and `latest`. The next run with the same version
+replaces `<version>`; `sha-<commit>` names one commit for good. A product's tags move only when all
+of its images were built for both architectures. The run's summary lists the images and digests.
+
+To publish a branch, give it a `version` of its own (`0.1.0-test`) and untick `latest`. Otherwise it
+replaces `<version>`, which the compose files run by default.
+
+**Once, before the first run:** on Docker Hub, as `pacod22`, set the default visibility of new
+repositories to public (the first push of an image makes its repository) and create an access token
+with Read & Write. Then `gh secret set DOCKERHUB_TOKEN -R pacod22/pacod-stack`, which asks for it.
+
+**What is published** is [publish/images.json](publish/images.json): by product, the file with its
+version and its build jobs. The images of one job share layers and are built one after another;
+`large` makes room on the runner's disk first. An image has its name on Docker Hub (which cannot be
+renamed there), its Dockerfile (`file`) and, where needed, `context`, `target`, build `args`, and
+`stages`: stages of the Dockerfile that come from another Dockerfile, as pacod-gate's program does.
+A new product also goes into the `project` list of
+[publish-images.yml](.github/workflows/publish-images.yml). `make test` checks both files.
+Development and test images (mock sign-in, the aggregator's mock, this stack's own tools) are left
+out; `pacod-gw-mock` is in, because load tests and pacod-benchmark run it. `pacod-embeddings` is the
+CPU build: a host with an AMD GPU builds its own.
+
+This stack goes on building its images from the checkouts. A product on its own runs the published
+ones through its compose file's registry setting, for example `PGW_REGISTRY=pacod22/` and
+`PGW_VERSION=0.1.0` for pacod-gw. Its standalone stack takes `pacod-id` from the same registry at
+the same version, so pacod-id must be published under it too.
+
 ## How it is put together
 
 - **Two networks, unique names.** All eight repositories follow one convention

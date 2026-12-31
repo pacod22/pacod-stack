@@ -1,0 +1,162 @@
+name: Publish one project
+
+# The images of one project, for publish-images.yml, which is the one to start.
+#
+#   plan   one commit and one version for everything below, and the build jobs
+#   build  every image, on a runner of each architecture; pushed by digest, without a tag
+#   tag    both architectures of every image under its tags, once all of them are there: a build
+#          that fails leaves the project's tags where they were
+#
+# A project's own code runs in "build" (its Dockerfiles), inside BuildKit's container, which the
+# token for Docker Hub never enters.
+
+on:
+  workflow_call:
+    inputs:
+      project:
+        type: string
+        required: true
+      ref:
+        type: string
+        required: true
+      version:
+        type: string
+        default: ""
+      latest:
+        type: boolean
+        default: false
+      push:
+        type: boolean
+        default: false
+    secrets:
+      DOCKERHUB_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: ${{ inputs.project }}
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+      namespace: ${{ steps.plan.outputs.namespace }}
+      version: ${{ steps.plan.outputs.version }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: stack
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ${{ github.repository_owner }}/${{ inputs.project }}
+          ref: ${{ inputs.ref }}
+          path: source
+      - id: commit
+        run: echo "commit=$(git -C source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: plan
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 -I stack/scripts/images.py plan "$PROJECT" --source source --version="$VERSION" |
+            tee -a "$GITHUB_OUTPUT"
+        shell: bash
+
+  build:
+    name: Build (${{ matrix.job }}, ${{ matrix.arch }})
+    needs: plan
+    strategy:
+      # The other builds go on: the run then shows everything that is broken.
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      JOB: ${{ matrix.job }}
+      ARCH: ${{ matrix.arch }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: stack
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: ${{ github.repository_owner }}/${{ inputs.project }}
+          ref: ${{ needs.plan.outputs.commit }}
+          path: source
+      # PyTorch and the models need more than the runner has free.
+      - name: Room on the disk
+        if: matrix.large
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+      # Docker's own builder cannot push an image without a tag.
+      - name: Builder
+        run: docker buildx create --name publish --driver docker-container --bootstrap --use
+      - name: Sign in to Docker Hub
+        if: inputs.push
+        env:
+          NAMESPACE: ${{ needs.plan.outputs.namespace }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: echo "$DOCKERHUB_TOKEN" | docker login docker.io --username "$NAMESPACE" --password-stdin
+      - name: Build
+        env:
+          PUSH: ${{ inputs.push && '--push' || '' }}
+        run: |
+          python3 -I stack/scripts/images.py build "$PROJECT" "$JOB" --source source \
+            --version="$VERSION" --commit "$COMMIT" --arch "$ARCH" --digests digests ${PUSH:+"$PUSH"}
+      - name: Disk
+        if: always()
+        run: df -h /
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.push
+        with:
+          name: digests-${{ inputs.project }}-${{ matrix.job }}-${{ matrix.arch }}
+          path: digests/
+          if-no-files-found: error
+          retention-days: 7
+          # A failed job that is run again.
+          overwrite: true
+
+  tag:
+    name: Tag
+    if: inputs.push
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: stack
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-${{ inputs.project }}-*
+          path: digests
+          merge-multiple: true
+      - name: Sign in to Docker Hub
+        env:
+          NAMESPACE: ${{ needs.plan.outputs.namespace }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: echo "$DOCKERHUB_TOKEN" | docker login docker.io --username "$NAMESPACE" --password-stdin
+      - name: Tag
+        env:
+          LATEST: ${{ inputs.latest && '--latest' || '' }}
+        run: |
+          python3 -I stack/scripts/images.py tag "$PROJECT" --version="$VERSION" --commit "$COMMIT" \
+            --digests digests ${LATEST:+"$LATEST"}

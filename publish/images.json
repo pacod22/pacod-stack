@@ -1,0 +1,133 @@
+{
+  "namespace": "pacod22",
+  "source": "https://github.com/pacod22",
+  "projects": {
+    "pacod-gw": {
+      "version": "Cargo.toml",
+      "jobs": [
+        {
+          "name": "rust",
+          "images": [
+            { "image": "pacod-gw-core", "file": "deploy/docker/rust.Dockerfile", "target": "core" },
+            { "image": "pacod-gw-lite", "file": "deploy/docker/rust.Dockerfile", "target": "lite" },
+            { "image": "pacod-gw-analytics", "file": "deploy/docker/rust.Dockerfile", "target": "analytics" },
+            { "image": "pacod-gw-broker", "file": "deploy/docker/rust.Dockerfile", "target": "broker" },
+            { "image": "pacod-gw-load-agent", "file": "deploy/docker/rust.Dockerfile", "target": "load-agent" },
+            { "image": "pacod-gw-mock", "file": "deploy/docker/rust.Dockerfile", "target": "mock" }
+          ]
+        },
+        { "name": "ui", "images": [{ "image": "pacod-gw-ui", "file": "deploy/docker/ui.Dockerfile" }] },
+        { "name": "tester", "images": [{ "image": "pacod-gw-tester", "file": "deploy/docker/tester.Dockerfile" }] }
+      ]
+    },
+    "pacod-aggregator": {
+      "version": "Cargo.toml",
+      "jobs": [
+        {
+          "name": "rust",
+          "images": [
+            { "image": "pacod-agg", "file": "deploy/docker/rust.Dockerfile", "target": "server" },
+            { "image": "pacod-agg-scraper", "file": "deploy/docker/rust.Dockerfile", "target": "scraper" }
+          ]
+        },
+        { "name": "browser", "images": [{ "image": "pacod-agg-browser", "file": "deploy/docker/browser.Dockerfile" }] },
+        { "name": "ui", "images": [{ "image": "pacod-agg-console", "file": "deploy/docker/ui.Dockerfile", "target": "ui" }] }
+      ]
+    },
+    "pacod-broker": {
+      "version": "Cargo.toml",
+      "jobs": [
+        { "name": "rust", "images": [{ "image": "pacod-broker", "file": "deploy/docker/rust.Dockerfile", "target": "broker" }] },
+        { "name": "ui", "images": [{ "image": "pacod-broker-console", "file": "deploy/docker/ui.Dockerfile", "target": "ui" }] }
+      ]
+    },
+    "pacod-benchmark": {
+      "version": "Cargo.toml",
+      "jobs": [
+        { "name": "rust", "images": [{ "image": "pacod-bench", "file": "deploy/docker/rust.Dockerfile" }] },
+        { "name": "ui", "images": [{ "image": "pacod-bench-ui", "file": "deploy/docker/ui.Dockerfile" }] }
+      ]
+    },
+    "pacod-id": {
+      "version": "crates/pacod-id/Cargo.toml",
+      "jobs": [
+        { "name": "service", "images": [{ "image": "pacod-id", "file": "deploy/docker/pacod-id.Dockerfile", "target": "pacod-id" }] }
+      ]
+    },
+    "pacod-cms": {
+      "version": "pom.xml",
+      "jobs": [
+        {
+          "name": "java",
+          "images": [
+            { "image": "pacod-cms-site", "file": "Dockerfile", "args": { "MODULE": "pacod-cms-site" } },
+            { "image": "pacod-cms-studio", "file": "Dockerfile", "args": { "MODULE": "pacod-cms-studio" } }
+          ]
+        }
+      ]
+    },
+    "pacod-kb": {
+      "version": "pyproject.toml",
+      "jobs": [
+        { "name": "pipeline", "large": true, "images": [{ "image": "pacod-kb-pipeline", "file": "Dockerfile" }] },
+        { "name": "api", "images": [{ "image": "pacod-kb-api", "file": "Dockerfile.api" }] },
+        { "name": "ui", "images": [{ "image": "pacod-kb-ui", "file": "ui/Dockerfile", "context": "ui" }] }
+      ]
+    },
+    "pacod-gate": {
+      "version": "Cargo.toml",
+      "jobs": [
+        {
+          "name": "program",
+          "images": [
+            {
+              "image": "pacod-gate",
+              "file": "packaging/container/Dockerfile",
+              "context": "packaging",
+              "stages": { "program": { "file": "packaging/container/Dockerfile.program" } }
+            }
+          ]
+        }
+      ]
+    },
+    "pacod-ap": {
+      "version": "pacod-api/pyproject.toml",
+      "jobs": [
+        {
+          "name": "services",
+          "images": [
+            { "image": "pacod-ap-api", "file": "pacod-api/docker/api.Dockerfile", "context": "pacod-api" },
+            { "image": "pacod-ap-admin-api", "file": "pacod-api/docker/admin_api.Dockerfile", "context": "pacod-api" },
+            { "image": "pacod-ap-mcp", "file": "pacod-api/docker/mcp.Dockerfile", "context": "pacod-api" },
+            { "image": "pacod-ap-improvement-loop", "file": "pacod-api/docker/improvement_loop.Dockerfile", "context": "pacod-api" },
+            { "image": "pacod-ap-newsletter-worker", "file": "pacod-api/docker/newsletter_worker.Dockerfile", "context": "pacod-api" },
+            { "image": "pacod-ap-pgbouncer", "file": "pacod-api/docker/pgbouncer.Dockerfile", "context": "pacod-api" }
+          ]
+        },
+        { "name": "frontend", "images": [{ "image": "pacod-ap-frontend", "file": "pacod-ui/frontend/Dockerfile", "context": "pacod-ui/frontend" }] },
+        {
+          "name": "ingestion",
+          "large": true,
+          "images": [{ "image": "pacod-ap-ingestion", "file": "pacod-api/docker/ingestion.Dockerfile", "context": "pacod-api" }]
+        },
+        {
+          "name": "ingestion-cpu",
+          "large": true,
+          "images": [{ "image": "pacod-ap-ingestion-cpu", "file": "pacod-api/docker/ingestion_cpu.Dockerfile", "context": "pacod-api" }]
+        },
+        {
+          "name": "embeddings",
+          "large": true,
+          "images": [
+            {
+              "image": "pacod-embeddings",
+              "file": "pacod-api/docker/embeddings.Dockerfile",
+              "context": "pacod-api",
+              "args": { "TORCH_INDEX_URL": "https://download.pytorch.org/whl/cpu" }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -84,7 +84,7 @@ else
 fi
 
 stopped=$(docker ps -a --filter label=com.docker.compose.project=pacod-stack --filter status=exited \
-	--format '{{.Names}}' | grep -v -E '^(gw-preflight|pacod-db-init)$' | tr '\n' ' ')
+	--format '{{.Names}}' | grep -v -E '^(gw-preflight|pacod-db-init|ap-volumes|kb-volumes)$' | tr '\n' ' ')
 if [ -z "$stopped" ]; then report PASS "no service has stopped"; else report FAIL "no service has stopped" "$stopped"; fi
 
 echo "pacod-admin-net (docker)"

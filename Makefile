@@ -160,6 +160,10 @@ start: network render prune
 redeploy: network tools render
 	@test -n "$(S)" || { echo 'usage: make redeploy S="<service> [<service>...]"' >&2; exit 1; }
 	@sh scripts/build.sh $(S)
+	@# The one dependency --no-deps must not leave out: a new image can run as another user than the
+	@# one it replaces, and these give it the volumes (pacod-ap's and pacod-kb's own.sh).
+	@case " $(S) " in *" ap-"* | *" pacod-embeddings "*) $(COMPOSE) run --rm --no-deps -T ap-volumes;; esac
+	@case " $(S) " in *" kb-pipeline "*) $(COMPOSE) run --rm --no-deps -T kb-volumes;; esac
 	@# pacod-gw's order (its runbook, section 6): the analytics service before the core, so that it
 	@# knows a release's new event fields and tables (/ingest/tool-calls) before the core sends them.
 	@case " $(S) " in *" gw-analytics "*) $(COMPOSE) up -d --no-deps --no-build $(WAIT) gw-analytics;; \

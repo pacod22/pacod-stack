@@ -8,6 +8,18 @@
 # The log mounts replace the laptop overlay's by their container path (/srv/logs); the services'
 # other volumes stay.
 services:
+  # Gives the volumes and the log files to the services' user before they start (pacod-ap's
+  # docker/volumes/own.sh). The log directories stay with the user who runs make.
+  ap-volumes:
+    volumes:
+      - ${STACK_LOG_DIR}/ap/api:/own/logs/api
+      - ${STACK_LOG_DIR}/ap/admin-api:/own/logs/admin-api
+      - ${STACK_LOG_DIR}/ap/ingestion:/own/logs/ingestion
+      - ${STACK_LOG_DIR}/ap/ingestion-cpu:/own/logs/ingestion-cpu
+      - ${STACK_LOG_DIR}/ap/improvement-loop:/own/logs/improvement-loop
+      - ${STACK_LOG_DIR}/ap/improvement-loop-worker:/own/logs/improvement-loop-worker
+      - ${STACK_LOG_DIR}/ap/newsletter-worker:/own/logs/newsletter-worker
+
   ap-api:
     env_file: !override
       - ${STACK_STATE}/env/ap.container.env
@@ -56,8 +68,6 @@ services:
     environment:
       EMBEDDINGS_BACKEND: ${EMBEDDINGS_BACKEND}
       TORCH_NUM_THREADS: ${TORCH_NUM_THREADS}
-    volumes: !override
-      - pacod-hf-cache:/root/.cache/huggingface
     # The first start downloads bge-m3 and its reranker (about 4 GB) into the shared cache.
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]

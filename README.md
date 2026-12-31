@@ -371,6 +371,13 @@ on its container's output (`make logs S=<service>`), with the same keys everywhe
 `json` for a log collector) set every product and the edge's request log; `STACK_LOG_DIR` is where
 the app and the CMS also write JSON log files.
 
+<a id="whose-the-files-are"></a>**Whose the files are.** No image of the products runs as root. The
+app's Python services, `pacod-embeddings`, `kb-pipeline` and `kb-api` are uid 10001; the CMS runs as
+you, who run make. Two one-shots, `ap-volumes` and `kb-volumes`, run before the app and the knowledge
+base at every start and then stop: what root owns in their volumes (from images that still ran as
+root, or from a backup or baseline of that time) becomes uid 10001's. The log directories under
+`STACK_LOG_DIR/ap` stay yours, and get the group 10001 with the right to write.
+
 **LLM providers.** With no key set, every model call goes to the gateway's mock provider: the
 stack runs offline and `make verify` is deterministic, but chat answers are canned. Set
 `ANTHROPIC_API_KEY` (the app's default models are Anthropic's) and others as you like in
@@ -689,7 +696,9 @@ make restart S=kb-pipeline              # restart them as they are
 `redeploy` passes `--no-deps`: compose would otherwise rebuild and recreate what the services
 depend on as well, `pacod-embeddings` among them, which then loads its models again (tens of
 seconds on CPU, while everything that waits for it waits too). `make redeploy S=pacod-embeddings`
-when the embeddings service itself changed. A service that reads the bootstrap's credentials
+when the embeddings service itself changed. The exception is `ap-volumes` and `kb-volumes`, which it
+runs first: they give the volumes to the user the new images run as ([Whose the files
+are](#whose-the-files-are)). A service that reads the bootstrap's credentials
 (`ap-api`, `cms-studio`, …) keeps them across a redeploy; after adding a provider key run
 `make bootstrap` instead.
 
@@ -861,6 +870,7 @@ the same version, so pacod-id must be published under it too.
 
 | Symptom | What to do |
 |---|---|
+| `ap-volumes` or `kb-volumes` exits with 1, and what waits for it does not start | `docker logs ap-volumes` names the volume its services' user (uid 10001) cannot write and the `chown` to run: the file system refused the change ([Whose the files are](#whose-the-files-are)). |
 | `preflight: other pacod containers are running` | A repository's own stack holds the shared names (`pacod-postgres`, ...). Stop it (`make down` or `make compose-down` there). |
 | `preflight: ../pacod-<repo>/... is missing`, or `is a directory where ../pacod-<repo> has a file`; or `pacod-caddy` exits at start with nothing on the terminal | A sibling checkout is older than the stack, so a file the stack mounts from it is not there. Compose then mounts an empty directory in its place, and the service reading it fails, saying why only in its log (`docker logs pacod-caddy`: "Could not import ...: is a directory"). Run what the preflight's line says: remove a directory it names (`sudo rmdir`, as Docker made it); restore a file the checkout's git has but the disk lacks (`git -C ../pacod-<repo> checkout -- <path>`, as no pull brings that back); or pull a checkout that is older, whose branch and commit it names (if the pull says up to date, `git -C ../pacod-<repo> status` says why). Then `make up`. |
 | `up` stops with a container unhealthy | `make status`, then `make logs S=<service>`. A first start downloads models; `make up` again continues. |

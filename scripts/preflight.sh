@@ -66,6 +66,12 @@ for r in pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-bro
 		bad "../$r ($branch) is from before pacod-admin-net: check out its branch pacod-admin-net, or one based on it (a private branch: rebase it onto pacod-admin-net)"
 		continue
 	fi
+	# overlays/ap.yml adds the log directories to pacod-ap's one-shot ap-volumes; without the service
+	# compose refuses the whole stack ("neither an image nor a build context").
+	if [ "$r" = pacod-ap ] && ! grep -q '^  ap-volumes:' "../$r/$app"; then
+		bad "../$r ($branch) is older than the stack (its images still run as root): git -C ../$r pull"
+		continue
+	fi
 	ok "../$r ($branch)"
 done
 

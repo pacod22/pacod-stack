@@ -118,6 +118,7 @@ own clients only.
 | `cms-gotenberg` | cms's PDF renderer; nothing else uses it |
 | `ap-redis` | ap's own caches and counters; the gateway's answers stay in `gw-valkey` |
 | `ap-pgbouncer` | ap's connection pooler, in front of `pacod-postgres` |
+| `ap-volumes`, `kb-volumes` | not stores: one-shots, on no network, which give ap's and kb's volumes to the user their services run as, at every start |
 
 ### Addresses products use for shared components
 

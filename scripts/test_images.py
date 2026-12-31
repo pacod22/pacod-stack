@@ -129,6 +129,15 @@ class SelectTest(unittest.TestCase):
                 images.select(MANIFEST, choice, version)
 
 
+class CommitTest(unittest.TestCase):
+    def test_whole_ids_of_both_kinds(self) -> None:
+        for commit in (COMMIT, "0" * 64):
+            self.assertEqual(images.commit_id(commit), commit)
+        for commit in ("0123456", "0" * 41, "0" * 65, "main", COMMIT.upper()):
+            with self.subTest(commit), self.assertRaises(images.argparse.ArgumentTypeError):
+                images.commit_id(commit)
+
+
 class VersionTest(Case):
     def test_each_kind_of_file(self) -> None:
         for name, text in {

@@ -42,7 +42,8 @@ MANIFEST = Path(__file__).resolve().parent.parent / "publish" / "images.json"
 RUNNERS = {"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"}
 # What Docker takes as a tag.
 TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
-COMMIT = re.compile(r"[0-9a-f]{40}")
+# A whole commit id: SHA-1, or SHA-256 in a repository made with it (pacod-gate).
+COMMIT = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 Image = dict[str, Any]
@@ -295,7 +296,7 @@ def architectures(index: bytes) -> set[str]:
 
 def commit_id(value: str) -> str:
     if not COMMIT.fullmatch(value):
-        raise argparse.ArgumentTypeError("a full commit id (40 hexadecimal digits)")
+        raise argparse.ArgumentTypeError("a full commit id (40 or 64 hexadecimal digits)")
     return value
 
 

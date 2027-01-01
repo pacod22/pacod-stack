@@ -3,7 +3,8 @@ name: Publish one project
 # The images of one project, for publish-images.yml, which is the one to start.
 #
 #   plan   one commit and one version for everything below, and the build jobs; refuses a project
-#          with a third-party image that is not pinned by digest (scripts/pins.py)
+#          with a third-party image that is not pinned by digest (scripts/pins.py), and a version
+#          that is released (the project's tag v<version>) from any other commit
 #   build  every image with its SBOM, on a runner of each architecture; pushed by digest, without a
 #          tag
 #   tag    both architectures of every image as one, signed (cosign); then the project's tags, once
@@ -74,9 +75,10 @@ jobs:
       - id: plan
         env:
           VERSION: ${{ inputs.version }}
+          PUSH: ${{ inputs.push && '--push' || '' }}
         run: |
-          python3 -I stack/scripts/images.py plan "$PROJECT" --source source --version="$VERSION" |
-            tee -a "$GITHUB_OUTPUT"
+          python3 -I stack/scripts/images.py plan "$PROJECT" --source source --version="$VERSION" \
+            ${PUSH:+"$PUSH"} | tee -a "$GITHUB_OUTPUT"
         shell: bash
 
   build:

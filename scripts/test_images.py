@@ -214,6 +214,62 @@ class PlanTest(Case):
         with self.assertRaisesRegex(images.Refused, "shop-tool: no pack/Dockerfile.program"):
             images.plan(self.shop, self.dir, "")
 
+    def test_the_workflow_says_when_it_publishes(self) -> None:
+        # Without --push the plan does not ask whether the version is released.
+        step = PROJECT.read_text(encoding="utf-8").split("- id: plan\n")[1].split("\n  build:")[0]
+        self.assertIn("PUSH: ${{ inputs.push && '--push' || '' }}", step)
+        self.assertIn('${PUSH:+"$PUSH"}', step)
+
+
+class ReleasedTest(Case):
+    """A released version keeps its images. Git's answers are made up: the tools image has no git."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.shop = {"version": "Cargo.toml", "jobs": []}
+        self.write("Cargo.toml", '[workspace.package]\nversion = "0.3.1"\n')
+        self.tags: dict[str, str] = {}
+        patch = mock.patch.object(images.subprocess, "run", side_effect=self.git)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def git(self, command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        self.assertEqual(command[:3], ["git", "-C", str(self.dir)])
+        if command[3:] == ["rev-parse", "HEAD"]:
+            answer = f"{COMMIT}\n"
+        else:
+            # The repository is asked, not the checkout: it may be older than the tag.
+            self.assertEqual(command[3:5], ["ls-remote", "origin"])
+            answer = "".join(f"{self.tags[n]}\t{n}\n" for n in sorted(self.tags) if n in command[5:])
+        return subprocess.CompletedProcess(command, 0, stdout=answer)
+
+    def plan(self, version: str = "", push: bool = True) -> str:
+        return images.plan(self.shop, self.dir, version, push)[0]
+
+    def release(self, version: str, commit: str, annotated: bool) -> None:
+        name = f"refs/tags/v{version}"
+        self.tags = {name: "d" * 40, f"{name}^{{}}": commit} if annotated else {name: commit}
+
+    def test_a_version_without_a_tag_is_free(self) -> None:
+        self.release("0.3.10", "e" * 40, annotated=True)
+        self.assertEqual(self.plan(), "0.3.1")
+
+    def test_its_own_commit_may_be_published_again(self) -> None:
+        for annotated in (False, True):
+            with self.subTest(annotated=annotated):
+                self.release("0.3.1", COMMIT, annotated)
+                self.assertEqual(self.plan(), "0.3.1")
+
+    def test_another_commit_is_refused(self) -> None:
+        for annotated in (False, True):
+            with self.subTest(annotated=annotated):
+                self.release("0.3.1", "e" * 40, annotated)
+                for version in ("", "0.3.1"):
+                    with self.assertRaisesRegex(images.Refused, r"0\.3\.1 is released \(v0\.3\.1, commit eeeeeee"):
+                        self.plan(version)
+                self.assertEqual(self.plan("0.3.2-test"), "0.3.2-test")
+                self.assertEqual(self.plan(push=False), "0.3.1")
+
 
 class DockerTest(Case):
     """build and tag, with Docker replaced by a recorder."""

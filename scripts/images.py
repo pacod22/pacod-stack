@@ -294,7 +294,7 @@ def tag(
     for image, sources in found.items():
         repository = f"{manifest['namespace']}/{image}"
         at = f"{REGISTRY}/{repository}"
-        join(at, [at_commit], sources)
+        join(at, [at_commit], sources, sign_in)
         index = inspect(f"{at}:{at_commit}", "--raw")
         missing = set(RUNNERS) - architectures(index)
         if missing:
@@ -308,19 +308,21 @@ def tag(
         link = f"[{repository}](https://hub.docker.com/r/{repository}/tags)"
         lines.append(f"| {link} | `{digest}` | {', '.join(f'{count[a]} ({a})' for a in RUNNERS)} |")
     for at, digest in signed.items():
-        join(at, moving, [digest])
+        join(at, moving, [digest], sign_in)
         for t in moving:
             if hashlib.sha256(inspect(f"{at}:{t}", "--raw")).hexdigest() != digest.removeprefix("sha256:"):
                 raise Refused(f"{at}:{t} is not the image that was signed ({digest})")
     return "\n".join(lines) + "\n\n"
 
 
-def join(at: str, names: list[str], digests: list[str]) -> None:
-    """Puts images of a repository under tags; a single one, an index, as it is."""
+def join(at: str, names: list[str], digests: list[str], sign_in: Path) -> None:
+    """Puts images of a repository under tags; a single one, an index, as it is.
+
+    All under the sign-in that may push: "create" also reads, and keeps the sign-in it began with."""
     command = ["docker", "buildx", "imagetools", "create"]
     for name in names:
         command += ["--tag", f"{at}:{name}"]
-    run([*command, *(f"{at}@{digest}" for digest in digests)])
+    run([*command, *(f"{at}@{digest}" for digest in digests)], sign_in)
 
 
 def inspect(reference: str, *options: str) -> bytes:

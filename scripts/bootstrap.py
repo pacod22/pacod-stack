@@ -2,6 +2,7 @@
 
     make bootstrap        (also the last step of make up)
     bootstrap.py tools    the tools phase alone (step 9; make bootstrap runs it after the rest)
+    bootstrap.py prices   the prices phase alone (step 10; make bootstrap runs it before the tools)
 
 Runs in the pacod-stack-tools image on pacod-net, with the repositories mounted read-only under
 /src and the stack's state under /state. Nothing here is new logic: it drives the scripts the
@@ -54,11 +55,17 @@ products already ship, pointed at the stack's files instead of a checkout's.
    in the workspace's bundle pacod-ap-tools, and granted to the key pacod-tools (TOOLS_GW_KEY), the
    one an MCP client of the gateway's /mcp uses. No family service speaks A2A yet, so the
    gateway's A2A proxy has no remote agent here.
+10. The prices phase (`bootstrap.py prices`, once pacod-gw is recreated with its token for the
+   aggregator). The gateway syncs its models' data as soon as it first runs, before this script
+   has made that token, and next on its schedule, the following night: until then an Azure
+   deployment has no price and stays a draft (step 1). So when the gateway's last sync failed, it
+   is asked for another one now; then step 1's Azure part runs again, and the CMS studio gets its
+   models again (step 5), which may be Azure's. A sync that worked is left alone.
 
 Only the products that run are bootstrapped (stack.env's STACK_PRODUCTS, which scripts/render-env.sh
 resolves into STACK_PRODUCTS and STACK_ADMIN_ROLES of stack.env): without pacod-gw, steps 1, 2, 5, 6,
-8 and 9 are left out, and the aggregator's token for the gateway; without pacod-broker, 6 and 7; a
-product's own step, account or token is made only while it runs. The gateway keys of step 1 are
+8, 9 and 10 are left out, and the aggregator's token for the gateway; without pacod-broker, 6 and 7;
+without pacod-aggregator, 10; a product's own step, account or token is made only while it runs. The gateway keys of step 1 are
 made for every product all the same, so a product added later finds its key there.
 
 Every step keeps what still works, so a second run changes nothing. All results go to
@@ -170,6 +177,11 @@ TOOL_SERVER = "pacod-ap"
 TOOL_BUNDLE = "pacod-ap-tools"
 TOOLS_KEY = ("pacod-tools", "TOOLS_GW_KEY", None)
 TOOLS_ACCOUNT = "pacod-stack gw tools"
+# The prices phase: how long it waits for the aggregator to have read its lists once (seconds after
+# its start, with the internet), and for the gateway's sync. The gateway looks for a requested sync
+# every 30 s, and one of several instances may first have to take over another's 90 s lease.
+LISTS_SECONDS = 60
+SYNC_SECONDS = 150
 
 
 def say(msg: str) -> None:
@@ -760,8 +772,82 @@ def tools() -> None:
     gw.ensure_keys(api, DATA_URL, services=[TOOLS_KEY])
 
 
+def full_syncs(api: gw.Api) -> list[dict] | None:
+    """The gateway's syncs of every model's data, newest first; None when it does not say. Not
+    those of one model (an activation's), nor the readings of a file."""
+    status, runs = api.try_call("GET", "/price-job/runs?job=sync&limit=50")
+    if status != 200 or not isinstance(runs, list):
+        return None
+    return [r for r in runs if r.get("job") == "catalog_sync" and not r.get("models")]
+
+
+def wait_for_lists() -> None:
+    """Until the aggregator has read its lists for every vendor once, LISTS_SECONDS at most: a sync
+    of a catalogue that is still empty works, and would be the last one until the night."""
+    token = gw.read_env(OUT).get("PGW_AGGREGATOR_TOKEN")
+    until = time.monotonic() + LISTS_SECONDS
+    while True:
+        status, vendors, _ = gw.request("GET", f"{AGG_URL}/v1/vendors", token=token)
+        if status == 200 and isinstance(vendors, list) and all(v.get("checked_at") for v in vendors):
+            return
+        if time.monotonic() >= until:
+            say("prices: the aggregator has not read every vendor's list yet; syncing what it has")
+            return
+        time.sleep(2)
+
+
+def prices() -> None:
+    """A sync of the gateway's model data when its last one failed, and what waited for it (step 10
+    of the module's docstring). Nothing here ends make up: without it the gateway syncs at night."""
+    api = gw.admin_api("dev", ADMIN_URL, ISSUER)
+    status, job = api.try_call("GET", "/price-job")
+    job = job if status == 200 and isinstance(job, dict) else {}
+    link = (job.get("sync") or {}).get("aggregator") or {}
+    if not job.get("enabled") or job.get("source") != "pacod_aggregator" or not link.get("token"):
+        say("prices: the gateway does not sync from pacod-aggregator; left as it is")
+        return
+    before = full_syncs(api)
+    if before is None:
+        say("prices: the gateway does not list its syncs; left to its schedule")
+        return
+    if before and before[0].get("ok"):
+        say("prices: the gateway's last sync of model data worked")
+        return
+    wait_for_lists()
+    status, answer = api.try_call("POST", "/price-job/run")
+    if status not in (200, 202, 204):
+        say(f"prices: the gateway refused a sync ({status}: {gw.short(answer)}); left to its schedule")
+        return
+    say("prices: the gateway's last sync of model data failed, or none ran; asked for one (up to a minute)")
+    known = {r["id"] for r in before}
+    until = time.monotonic() + SYNC_SECONDS
+    while True:
+        run = next((r for r in full_syncs(api) or [] if r["id"] not in known and r.get("finished_at")), None)
+        if run is not None:
+            break
+        if time.monotonic() >= until:
+            say(f"prices: no sync after {SYNC_SECONDS} s; make bootstrap again once it has run (console: Model data)")
+            return
+        time.sleep(2)
+    if not run.get("ok"):
+        say(f"prices: the sync failed: {run.get('message')}; make bootstrap asks again")
+        return
+    counts = (run.get("result") or {}).get("counts") or {}
+    say(f"prices: synced ({', '.join(f'{n} {what}' for what, n in sorted(counts.items())) or 'no models'})")
+    # What had no price before: an Azure deployment's draft, and the studio's models if it is one.
+    if hasattr(gw, "ensure_azure") and gw.read_env(gw.PROVIDERS_ENV).get("AZURE_OPENAI_ENDPOINT"):
+        gw.ensure_azure(api)
+        token = gw.read_env(OUT).get("CMS_ADMIN_TOKEN")
+        if product_runs("cms") and token:
+            cms_models(token)
+
+
 def main() -> None:
     OUT.touch(mode=0o600, exist_ok=True)
+    if sys.argv[1:] == ["prices"]:
+        if product_runs("gw") and product_runs("agg"):
+            prices()
+        return
     if sys.argv[1:] == ["tools"]:
         # pacod-ap runs only with pacod-gw (render-env.sh).
         if product_runs("ap"):

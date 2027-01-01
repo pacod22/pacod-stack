@@ -393,13 +393,14 @@ name of its own) is taken too, but whether Azure's v1 API answers there is not y
 `make bootstrap` adds the gateway's provider `azure` and a model `azure/<deployment>` for each
 deployment, activated and granted. A deployment the resource lacks, or one the catalogue has no
 price for, stays a draft and is named in the output: price it in the gateway's console, then
-bootstrap again. The bootstrap activates drafts only: a model retired or disabled in the console
-stays so. Name deployments after their models (`gpt-5.6-luna`), as the portal does, so that
-prices and capabilities are found. Point `AP_PRIMARY_MODEL`, `CMS_AI_MODEL*` or `KB_*` at
-`azure/<deployment>` to use one. `make verify` makes one chat completion on the first deployment:
-with a real resource, a real call. `AZURE_OPENAI_ENDPOINT=mock` uses the mock provider's emulation
-of Azure (deployment `gpt-5.6-luna` unless named), whose models are free; a real endpoint set
-later turns that off. Unlike the other keys this applies to a production stack's gateway too, whose
+bootstrap again. On a new stack every deployment is named so once: the gateway gets its prices
+only after that, and the bootstrap then activates it a few lines further on. The bootstrap
+activates drafts only: a model retired or disabled in the console stays so. Name deployments after
+their models (`gpt-5.6-luna`), as the portal does, so that prices and capabilities are found.
+Point `AP_PRIMARY_MODEL`, `CMS_AI_MODEL*` or `KB_*` at `azure/<deployment>` to use one.
+`make verify` makes one chat completion on the first deployment: with a real resource, a real
+call. `AZURE_OPENAI_ENDPOINT=mock` uses the mock provider's emulation of Azure (deployment
+`gpt-5.6-luna` unless named), whose models are free; a real endpoint set later turns that off. Unlike the other keys this applies to a production stack's gateway too, whose
 providers are otherwise its own: setting the variables is the operator's choice. A resource
 reached over a private endpoint is not supported (the gateway's egress allows only the stack's
 mocks as private hosts).
@@ -777,7 +778,8 @@ the same version, so pacod-id must be published under it too.
   `.state/compose.yml`, a copy that [scripts/render-env.sh](scripts/render-env.sh) makes without
   the products `STACK_PRODUCTS` leaves out. The add-ons (`STACK_ADDONS`) and Qdrant are compose
   profiles instead, which render-env.sh turns on in `.state/profiles`: the gateway's mocks come
-  with the same files as its image builds.
+  with the same files as its image builds. So is `gw-broker`, which the bootstrap turns on;
+  `.state/build-profiles` has it from the start, so its image is built before the stack runs.
 - **One of each shared component** ([platform.yml](platform.yml)): one Caddy, one PostgreSQL
   (a database and owner role per product), one Qdrant, one embeddings service, one pacod-id
   (one realm for every product, [config/pacod-id.toml](config/pacod-id.toml)), one gateway, one
@@ -852,6 +854,11 @@ the same version, so pacod-id must be published under it too.
       that an MCP client of `gw./mcp` uses.
 
     `make verify` calls them there and finds the record under Insight, Tool calls.
+- **The gateway's prices** (`bootstrap.py prices`). The gateway syncs its models' data from
+  pacod-aggregator when it first runs and then every night. The first sync of a new stack is refused,
+  as the bootstrap makes the token for it only later, so the bootstrap asks for another one whenever
+  the last one failed, waits for it (about a minute at most, as a rule), and tries the Azure
+  deployments again that had no price.
 - **pacod-ap's starter agent on pacod-broker.** After the bootstrap recreated the app's services,
   [scripts/broker-offer.sh](scripts/broker-offer.sh) offers the starter as `AP_BROKER_OFFER` says
   (`platform`, the default: everyone signed in to the stack's pacod-id; `public`; or empty: not

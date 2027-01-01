@@ -19,7 +19,8 @@ home=$(pwd)
 records=.state/images
 TOOLS=pacod-stack-tools:dev
 
-COMPOSE_PROFILES=$(cat .state/profiles 2>/dev/null || echo ui)
+# As scripts/build.sh: what it builds is recorded, also a service that starts later.
+COMPOSE_PROFILES=$(cat .state/build-profiles 2>/dev/null || cat .state/profiles 2>/dev/null || echo ui)
 export COMPOSE_PROFILES
 file=.state/compose.yml
 [ -f "$file" ] || file=compose.yml

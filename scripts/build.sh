@@ -9,13 +9,14 @@
 #   sh scripts/build.sh --missing        only images that are not here: make up, which never
 #                                        rebuilds an image it finds
 #
-# Only the products that run (stack.env's STACK_PRODUCTS): the Makefile's COMPOSE. Each image built
+# Only the products that run (stack.env's STACK_PRODUCTS): the Makefile's COMPOSE, with the profiles
+# of .state/build-profiles (render-env.sh), which has one that starts later. Each image built
 # is recorded with the commit of its code (scripts/stale-images.sh, which make up and make start ask
 # about the images they find).
 set -eu
 cd "$(dirname "$0")/.."
 
-COMPOSE_PROFILES=$(cat .state/profiles 2>/dev/null || echo ui)
+COMPOSE_PROFILES=$(cat .state/build-profiles 2>/dev/null || cat .state/profiles 2>/dev/null || echo ui)
 export COMPOSE_PROFILES
 file=.state/compose.yml
 [ -f "$file" ] || file=compose.yml

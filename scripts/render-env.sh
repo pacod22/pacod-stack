@@ -528,7 +528,7 @@ admin_cidrs=0.0.0.0/0
 if [ "$public" = true ]; then
 	admin_cidrs=127.0.0.1/32
 	password_hash=$(PW=$admin_password docker run --rm -e PW --user "$(id -u):$(id -g)" \
-		-v "$state:/state" caddy:2.11.6-alpine sh -c '
+		-v "$state:/state" caddy:2.11.6-alpine@sha256:d44355d3c2149dc580ce2cac735955d1c08d3d00882c30489c241aa51a5c10d9 sh -c '
 			umask 077
 			sum=$(printf %s "$PW" | sha256sum | cut -d" " -f1)
 			if [ "$(sed -n 1p /state/admin-password.bcrypt 2>/dev/null)" != "$sum" ]; then

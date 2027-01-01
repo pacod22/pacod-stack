@@ -731,8 +731,10 @@ gh workflow run publish-images.yml -f project=pacod-gw -f push=false   # build o
 
 It builds from GitHub, not from the checkouts here, so push first. Every image is built for amd64 and
 arm64 and gets the tags `<version>`, `sha-<commit>` and `latest`. The next run with the same version
-replaces `<version>`; `sha-<commit>` names one commit for good. A product's tags move only when all
-of its images were built for both architectures. The run's summary lists the images and digests.
+replaces `<version>`; `sha-<commit>` names one commit for good. `<version>` and `latest` move only when
+all of the product's images were built for both architectures, have an SBOM and are signed; a run that
+fails leaves them where they were. The run's summary lists the images, their digests and how many
+packages each SBOM names.
 
 To publish a branch, give it a `version` of its own (`0.1.0-test`) and untick `latest`. Otherwise it
 replaces `<version>`, which the compose files run by default.
@@ -757,7 +759,56 @@ their commercial use, so whoever needs it builds it from pacod-ap.
 This stack goes on building its images from the checkouts. A product on its own runs the published
 ones through its compose file's registry setting, for example `PGW_REGISTRY=pacod22/` and
 `PGW_VERSION=0.1.0` for pacod-gw. Its standalone stack takes `pacod-id` from the same registry at
-the same version, so pacod-id must be published under it too.
+the same version, so pacod-id must be published under it too. Such a version can be a digest as well,
+`PGW_VERSION=0.1.0@sha256:...`, where one image has one.
+
+### Signatures and SBOMs
+
+Every published image is signed with [cosign](https://docs.sigstore.dev/), without a key: the
+certificate names the workflow that built it, and the signature is in Sigstore's public log for good.
+To check that an image came out of this repository's workflow, as it is on `main` (the product's own
+commit is in the image's label `org.opencontainers.image.revision`):
+
+```sh
+cosign verify docker.io/pacod22/pacod-gw-core:0.1.0 \
+  --certificate-identity https://github.com/pacod22/pacod-stack/.github/workflows/publish-project.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The signature is the index's, so it covers both architectures and their SBOMs (SPDX), which are in the
+registry with the image:
+
+```sh
+docker buildx imagetools inspect pacod22/pacod-gw-core:0.1.0 --format '{{json (index .SBOM "linux/amd64").SPDX}}'
+```
+
+An SBOM names the packages of the base image and of Python, Node and Java, and a Rust program's crates:
+`cargo auditable` writes their list into the program, which would otherwise show none. It does not name
+what a web UI's build bundled into its JavaScript. The `sha-<commit>` tags of 2026-12-31 are from before
+all this: not signed, without an SBOM.
+
+Only the job `tag` of [publish-project.yml](.github/workflows/publish-project.yml) may sign, and it runs
+none of a product's code.
+
+## Third-party images
+
+Every image that is not ours is named by tag and digest (`postgres:18.6-alpine3.24@sha256:...`) in all
+ten repositories, with the same digest for the same tag: base images, compose files, scripts, CI. Docker
+goes by the digest, so nobody can put another image under it; the tag is for the reader.
+
+```sh
+make pins                                # is everything pinned, and alike?
+make pins-update                         # give every tag the digest it has now
+make pins-update ONLY="python postgres"  # only these
+```
+
+A pinned image gets no security fixes by itself, so run `make pins-update` **every month and before
+publishing**, then commit what changed in each repository. It leaves the tags as they are: a newer
+version is a change of the tag, made by hand, and `make pins-update` then gives it its digest. In a
+Dockerfile the whole name is one argument (`ARG NODE_IMAGE=node:24...@sha256:...`), because a version
+argument beside a digest would do nothing. The publishing workflow refuses a product with an image that
+is not pinned. `vendor/` directories are copies of another repository's commit and get its pins when
+they are vendored again.
 
 ## How it is put together
 

@@ -55,10 +55,10 @@ fi
 
 # No second edge, database server, vector store or monitoring stack in the stack (a forwarder for
 # other machines is a Caddy too, and checked below); none of those left out (above).
-for pair in caddy:1 postgres:1 prom/prometheus:$(with monitoring 1) grafana/grafana:$(with monitoring 1) \
-	qdrant/qdrant:$(with qdrant 1); do
-	image=${pair%:*}
-	[ -n "${pair##*:}" ] || continue
+for pair in caddy=1 postgres=1 prom/prometheus=$(with monitoring 1) grafana/grafana=$(with monitoring 1) \
+	qdrant/qdrant=$(with qdrant 1); do
+	image=${pair%=*}
+	[ -n "${pair##*=}" ] || continue
 	n=$(docker ps --filter label=com.docker.compose.project=pacod-stack --format '{{.Image}} {{.Names}}' |
 		awk -v i="$image" 'index($1, i) == 1 && $2 !~ /exporter|db-init|-edge$/' | wc -l | tr -d ' ')
 	if [ "$n" = 1 ]; then report PASS "one $image container"; else report FAIL "one $image container" "$n running"; fi
@@ -112,7 +112,7 @@ if runs agg; then
 		*) report FAIL "agg-browser is on agg-browser-net alone" "${browser_nets:-not running}" ;;
 	esac
 fi
-probe() { docker run --rm --network "$1" busybox:1.38.0 wget -q -T 3 -O /dev/null "$2" >/dev/null 2>&1; }
+probe() { docker run --rm --network "$1" busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 wget -q -T 3 -O /dev/null "$2" >/dev/null 2>&1; }
 # A listener that does not run would pass the first loop for nothing: only those that run.
 for target in $(when gw http://pacod-gw:8081/readyz) http://pacod-id:8071/oidc/jwks $(when bench http://bench-api:8190/api/v1/healthz) \
 	$(when broker http://pacod-broker:8061/healthz) $(when agg http://pacod-aggregator:8151/healthz); do
@@ -141,7 +141,7 @@ for e in $edges; do
 	else
 		report FAIL "on pacod-admin-net and internal-edge-net alone" "${nets:-not running}"
 	fi
-	status=$(docker run --rm --network pacod-net busybox:1.38.0 wget -S -q -T 3 -O /dev/null "http://$at$path" 2>&1 |
+	status=$(docker run --rm --network pacod-net busybox:1.38.0@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 wget -S -q -T 3 -O /dev/null "http://$at$path" 2>&1 |
 		sed -n 's/^ *HTTP\/[0-9.]* \([0-9]*\).*/\1/p' | head -n 1)
 	if [ "$status" != 200 ]; then
 		report PASS "refuses the stack's containers" "${status:-no answer}"

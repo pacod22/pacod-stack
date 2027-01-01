@@ -40,10 +40,10 @@ permissions:
 
 env:
   PROJECT: ${{ inputs.project }}
-  # Where a build looks for a sign-in that it takes for every push and for nothing else. What only
-  # reads goes by the runner's own sign-in, which GitHub puts on it and which has no pull limit. Ours
-  # has 200 pulls an hour, and signing, checking and tagging one image reads some 25 manifests.
-  PUSH_ONLY: /home/runner/.docker/buildx/config/registry-1.docker.io@push
+  # The folder of our sign-in to Docker Hub, for the commands that push. Everything else goes by the
+  # one that GitHub puts on its runners, which has no pull limit. Ours has 200 pulls an hour, and
+  # signing, checking and tagging one image reads some 25 manifests.
+  PUSH_ONLY: /home/runner/.docker-push
 
 jobs:
   plan:
@@ -135,7 +135,7 @@ jobs:
         run: |
           python3 -I stack/scripts/images.py build "$PROJECT" "$JOB" --source source \
             --version="$VERSION" --commit "$COMMIT" --arch "$ARCH" --scanner "$SCANNER" \
-            --digests digests ${PUSH:+"$PUSH"}
+            --digests digests --sign-in "$PUSH_ONLY" ${PUSH:+"$PUSH"}
       - name: Disk
         if: always()
         run: df -h /

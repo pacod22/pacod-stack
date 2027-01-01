@@ -788,8 +788,9 @@ what a web UI's build bundled into its JavaScript. The `sha-<commit>` tags of 20
 all this: not signed, without an SBOM.
 
 The workflow uses the account's token only for what pushes. Base images and all checks are read with the
-sign-in that GitHub puts on its runners, which has no pull limit; a free account has 200 pulls an hour.
-Each job ends by saying how many of both are left.
+sign-in that GitHub puts on its runners, which has no pull limit; a free account has 200 pulls an hour,
+and an image takes about 8. So publish all projects in two or three rounds. Without enough pulls left, the
+job `Tag` refuses before it moves a version's tags; run the failed job again in an hour.
 
 Only the job `tag` of [publish-project.yml](.github/workflows/publish-project.yml) may sign, and it runs
 none of a product's code.

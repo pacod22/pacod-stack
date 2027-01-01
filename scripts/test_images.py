@@ -25,6 +25,7 @@ spec.loader.exec_module(images)
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 AMD, ARM = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+SIGN_IN = Path("/sign-in")
 IDENTITY = "https://git.example.org/stack/.github/workflows/publish-project.yml@refs/heads/main"
 SCANNER = "scanner:1@sha256:" + "c" * 64
 MANIFEST = {
@@ -123,6 +124,15 @@ class ListTest(unittest.TestCase):
             self.assertEqual(text.count("id-token: write"), 1)
         self.assertNotIn("source", re.findall(r"path: (\w+)", named["tag"]))
 
+    def test_the_workflow_signs_in_for_pushing_alone(self) -> None:
+        text = PROJECT.read_text(encoding="utf-8")
+        # Buildx compares a repository's whole name: with "pacod22" in it, this would match no image.
+        self.assertRegex(text, r"\n  PUSH_ONLY: \S+/\.docker/buildx/config/registry-1\.docker\.io@push\n")
+        logins = [line for line in text.splitlines() if "docker login" in line]
+        self.assertEqual(len(logins), 2)
+        for line in logins:
+            self.assertIn('DOCKER_CONFIG="$PUSH_ONLY" docker login', line)
+
 
 class SelectTest(unittest.TestCase):
     def test_all_or_one(self) -> None:
@@ -212,6 +222,7 @@ class DockerTest(Case):
     def setUp(self) -> None:
         super().setUp()
         self.calls: list[list[str]] = []
+        self.signed_in: list[list[str]] = []  # the calls under the sign-in that may push
         self.platforms = ["amd64", "arm64"]
         self.sboms = {"linux/amd64": 3, "linux/arm64": 2}
         self.unsigned = ""  # an image whose signature does not check out
@@ -225,8 +236,13 @@ class DockerTest(Case):
             patch.__enter__()
             self.addCleanup(patch.__exit__, None, None, None)
 
-    def docker(self, command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
+    def docker(
+        self, command: list[str], env: dict[str, str] | None = None, **_: object
+    ) -> subprocess.CompletedProcess[bytes]:
         self.calls.append(command)
+        if env is not None:
+            self.assertEqual(env["DOCKER_CONFIG"], str(SIGN_IN))
+            self.signed_in.append(command)
         if "--metadata-file" in command:
             path = Path(command[command.index("--metadata-file") + 1])
             path.write_text(json.dumps({"containerimage.digest": AMD}), encoding="utf-8")
@@ -307,6 +323,7 @@ class DockerTest(Case):
             commit=COMMIT,
             digests=digests,
             identity=IDENTITY,
+            sign_in=SIGN_IN,
             latest=latest,
         )
 
@@ -348,6 +365,12 @@ class DockerTest(Case):
         for call in checked:
             self.assertEqual(call[call.index("--certificate-identity") + 1], IDENTITY)
             self.assertEqual(call[call.index("--certificate-oidc-issuer") + 1], images.ISSUER)
+
+    def test_only_cosigns_push_goes_by_our_sign_in(self) -> None:
+        # Everything else reads, and would use up the pull limit. Buildx finds the sign-in by itself.
+        self.tag(self.digests())
+        self.assertEqual(self.signed_in, [c for c in self.calls if c[:2] == ["cosign", "sign"]])
+        self.assertEqual(len(self.signed_in), 3)
 
     def test_a_signature_that_fails_moves_neither(self) -> None:
         self.unsigned = "shop-tool"  # the last: the others are signed by then

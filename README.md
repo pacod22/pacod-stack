@@ -645,9 +645,10 @@ another operator. Each one brings a **bundle** of its pacod-id clients.
 The eight products and this stack are released together, under one number: release 0.6.0 is the tag
 `v0.6.0` in all nine repositories, and the products' images on Docker Hub carry it as `0.6.0`
 ([Publishing the images](#publishing-the-images)). What a release brings and what to do for it is in
-[docs/releases/](docs/releases/); the first is [0.6.0](docs/releases/0.6.0.md). Between releases `main`
-goes on, and is made to run with the other eight on `main`. So keep all nine at one release, or all nine on
-`main`. To move the checkouts to a release:
+[docs/releases/](docs/releases/); the first is [0.6.0](docs/releases/0.6.0.md). Between releases
+all new work goes on the branch `development`, in each of the nine repositories, and is made to run with the
+other eight on `development`; `main` stays at the last release, apart from corrections that cannot wait. So
+keep all nine at one release, or all nine on `development`. To move the checkouts to a release:
 
 ```sh
 for r in pacod-stack pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-broker pacod-aggregator; do
@@ -657,17 +658,17 @@ done
 
 pacod-gate, which the stack does not run, has versions of its own.
 
-**Making one.** Raise the version on a branch in every repository, in the order in which they vendor each
+**Making one.** Raise the version on `development` in every repository, in the order in which they vendor each
 other: pacod-id, then pacod-broker and pacod-aggregator, then pacod-gw and pacod-kb, then pacod-ap and
 pacod-benchmark; pacod-cms and this one at any time. Each vendors the commits before it (`scripts/vendor-*.sh`),
 and the vendored files' names, which hold the version, change in `ui/package.json`, `pyproject.toml` and the
-lockfiles with them. Build all images without publishing them (`-f ref=<branch> -f push=false`), run this stack
-from the branches with `make verify`, merge, and wait for `main`'s checks. Only then tag all nine and publish from
-the tag (`-f ref=v0.6.0`).
+lockfiles with them. Build all images without publishing them (`-f ref=development -f push=false`), run this
+stack from `development` with `make verify`, merge `development` into `main`, and wait for `main`'s checks. Only
+then tag all nine on `main` and publish from the tag (`-f ref=v0.6.0`).
 
 ## Updating
 
-After moving all nine repositories to the new release (above), or pulling them all on `main`:
+After moving all nine repositories to the new release (above), or pulling them all on `development`:
 
 ```sh
 make build      # make up builds only missing images: without this the old ones keep running

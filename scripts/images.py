@@ -6,9 +6,10 @@ runner; jobs run side by side, each once per architecture on a runner of that ar
 
   images.py select <all|project> [--version V]
       The projects to publish, for the workflow's matrix.
-  images.py plan <project> --source DIR [--version V]
+  images.py plan <project> --source DIR [--version V] [--push]
       The version and the build jobs. Fails when a Dockerfile, a target or the version is missing,
-      before anything is built.
+      before anything is built. With --push also when the version is released (the project has its tag
+      v<version>) and DIR is not at that tag's commit: a released version keeps its images.
   images.py build <project> <job> --source DIR --version V --commit SHA --arch amd64|arm64
                   --scanner IMAGE [--push --digests DIR]
       Builds a job's images, each with an SBOM that IMAGE (a BuildKit scanner) makes of it. With
@@ -138,10 +139,34 @@ def check_image(image: Image, source: Path) -> None:
             raise Refused(f"{name}: {part['file']} has no stage {target}")
 
 
-def plan(project: dict[str, Any], source: Path, version: str) -> tuple[str, list[dict[str, Any]]]:
+def released_at(source: Path, version: str) -> str:
+    """The commit a version was released at: of the tag v<version> in the repository DIR comes from."""
+    tag = f"refs/tags/v{version}"
+    # An annotated tag is an object of its own; the line with ^{} names its commit, and comes second.
+    command = ["git", "-C", str(source), "ls-remote", "origin", tag, f"{tag}^{{}}"]
+    lines = subprocess.run(command, check=True, capture_output=True, text=True).stdout.splitlines()
+    return lines[-1].split()[0] if lines else ""
+
+
+def check_not_released(source: Path, version: str) -> None:
+    released = released_at(source, version)
+    command = ["git", "-C", str(source), "rev-parse", "HEAD"]
+    head = subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()
+    if released and released != head:
+        raise Refused(
+            f"{version} is released (v{version}, commit {released[:7]}) and this is {head[:7]}: "
+            "raise the version in the project's files, or give this run a version of its own"
+        )
+
+
+def plan(
+    project: dict[str, Any], source: Path, version: str, push: bool = False
+) -> tuple[str, list[dict[str, Any]]]:
     for image in images_of(project):
         check_image(image, source)
     chosen = check_version(version) if version else read_version(source / project["version"])
+    if push:
+        check_not_released(source, chosen)
     jobs = [
         {"job": job["name"], "large": bool(job.get("large")), "arch": arch, "runner": runner}
         for job in project["jobs"]
@@ -444,6 +469,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("project")
     p.add_argument("--source", type=Path, required=True)
     p.add_argument("--version", default="")
+    p.add_argument("--push", action="store_true")
 
     p = commands.add_parser("build")
     p.add_argument("project")
@@ -475,7 +501,7 @@ def main(argv: list[str]) -> int:
         if a.command == "select":
             print(f"projects={json.dumps(select(manifest, a.choice, a.version))}")
         elif a.command == "plan":
-            version, jobs = plan(project_of(manifest, a.project), a.source, a.version)
+            version, jobs = plan(project_of(manifest, a.project), a.source, a.version, a.push)
             print(f"namespace={manifest['namespace']}")
             print(f"version={version}")
             print(f"jobs={json.dumps(jobs)}")

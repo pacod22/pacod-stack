@@ -25,8 +25,15 @@ administration and its websites.
 
 - Docker with Compose 2.24 or newer, and make. Everything else (secret generation, the
   bootstrap, the checks) runs in containers.
-- The eight repositories checked out next to this one, each on `main`, which has the
-  shared-network layout (`pacod-net`) the stack is made for:
+- The eight products' repositories checked out next to this one, all nine at the same release
+  ([Releases](#releases)):
+
+  ```sh
+  mkdir pacod && cd pacod
+  for r in pacod-stack pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-broker pacod-aggregator; do
+    git clone --branch v0.6.0 https://github.com/pacod22/$r.git
+  done
+  ```
 
   ```
   pacod/
@@ -633,9 +640,34 @@ another operator. Each one brings a **bundle** of its pacod-id clients.
   - Granting the application's tool bundle to the stack's keys and agents is then the platform
     admin's choice, in the gateway console.
 
+## Releases
+
+The eight products and this stack are released together, under one number: release 0.6.0 is the tag
+`v0.6.0` in all nine repositories, and the products' images on Docker Hub carry it as `0.6.0`
+([Publishing the images](#publishing-the-images)). What a release brings and what to do for it is in
+[docs/releases/](docs/releases/); the first is [0.6.0](docs/releases/0.6.0.md). Between releases `main`
+goes on, and is made to run with the other eight on `main`. So keep all nine at one release, or all nine on
+`main`. To move the checkouts to a release:
+
+```sh
+for r in pacod-stack pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-broker pacod-aggregator; do
+  git -C ../$r fetch --tags && git -C ../$r checkout v0.6.0
+done
+```
+
+pacod-gate, which the stack does not run, has versions of its own.
+
+**Making one.** Raise the version on a branch in every repository, in the order in which they vendor each
+other: pacod-id, then pacod-broker and pacod-aggregator, then pacod-gw and pacod-kb, then pacod-ap and
+pacod-benchmark; pacod-cms and this one at any time. Each vendors the commits before it (`scripts/vendor-*.sh`),
+and the vendored files' names, which hold the version, change in `ui/package.json`, `pyproject.toml` and the
+lockfiles with them. Build all images without publishing them (`-f ref=<branch> -f push=false`), run this stack
+from the branches with `make verify`, merge, and wait for `main`'s checks. Only then tag all nine and publish from
+the tag (`-f ref=v0.6.0`).
+
 ## Updating
 
-After pulling this repository and the eight products:
+After moving all nine repositories to the new release (above), or pulling them all on `main`:
 
 ```sh
 make build      # make up builds only missing images: without this the old ones keep running
@@ -651,8 +683,8 @@ migrate again at each start.
 `make build` rebuilds every product's image, not only the gateway's. That matters when the gateway
 and pacod-ap change together, as with registered agents. A stack whose pacod-ap image is older than
 the bootstrap would bind pacod-ap's keys to agents its calls do not name, and the gateway would
-refuse them. The images are built from the checkouts as they are, `../pacod-gw` among them, so have
-each on `main`, pulled, first.
+refuse them. The images are built from the checkouts as they are, `../pacod-gw` among them, so move
+all of them first.
 
 When only some services are redeployed, a gateway release goes analytics first
 (`make redeploy S="gw-analytics pacod-gw"`; pacod-gw's runbook, section 6). An older analytics
@@ -719,6 +751,7 @@ The products' images are published on Docker Hub, under
 gh workflow run publish-images.yml -f project=pacod-gw                 # one project
 gh workflow run publish-images.yml -f project=all                      # all nine
 gh workflow run publish-images.yml -f project=pacod-gw -f push=false   # build only, publish nothing
+gh workflow run publish-images.yml -f project=pacod-gw -f ref=v0.6.0   # a release, from its tag
 ```
 
 | Input | Default | |
@@ -736,8 +769,13 @@ all of the product's images were built for both architectures, have an SBOM and 
 fails leaves them where they were. The run's summary lists the images, their digests and how many
 packages each SBOM names.
 
-To publish a branch, give it a `version` of its own (`0.1.0-test`) and untick `latest`. Otherwise it
-replaces `<version>`, which the compose files run by default.
+**A released version keeps its images.** Once a product has the tag `v<version>`, the workflow publishes that
+version only from the tag's commit, and refuses any other: to publish something newer, raise the version in the
+product's files first. Start the workflow on this repository's `main` also for a release, and give the tag as
+`ref`: the signature names the branch the workflow ran on.
+
+To publish a branch, give it a `version` of its own (`0.6.1-test`) and untick `latest`. Otherwise it
+replaces `<version>`, which the compose files run by default, unless that version is released.
 
 **Once, before the first run:** on Docker Hub, as `pacod22`, set the default visibility of new
 repositories to public (the first push of an image makes its repository) and create an access token
@@ -758,9 +796,9 @@ their commercial use, so whoever needs it builds it from pacod-ap.
 
 This stack goes on building its images from the checkouts. A product on its own runs the published
 ones through its compose file's registry setting, for example `PGW_REGISTRY=pacod22/` and
-`PGW_VERSION=0.1.0` for pacod-gw. Its standalone stack takes `pacod-id` from the same registry at
+`PGW_VERSION=0.6.0` for pacod-gw. Its standalone stack takes `pacod-id` from the same registry at
 the same version, so pacod-id must be published under it too. Such a version can be a digest as well,
-`PGW_VERSION=0.1.0@sha256:...`, where one image has one.
+`PGW_VERSION=0.6.0@sha256:...`, where one image has one.
 
 ### Signatures and SBOMs
 
@@ -770,7 +808,7 @@ To check that an image came out of this repository's workflow, as it is on `main
 commit is in the image's label `org.opencontainers.image.revision`):
 
 ```sh
-cosign verify docker.io/pacod22/pacod-gw-core:0.1.0 \
+cosign verify docker.io/pacod22/pacod-gw-core:0.6.0 \
   --certificate-identity https://github.com/pacod22/pacod-stack/.github/workflows/publish-project.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -779,7 +817,7 @@ The signature is the index's, so it covers both architectures and their SBOMs (S
 registry with the image:
 
 ```sh
-docker buildx imagetools inspect pacod22/pacod-gw-core:0.1.0 --format '{{json (index .SBOM "linux/amd64").SPDX}}'
+docker buildx imagetools inspect pacod22/pacod-gw-core:0.6.0 --format '{{json (index .SBOM "linux/amd64").SPDX}}'
 ```
 
 An SBOM names the packages of the base image and of Python, Node and Java, and a Rust program's crates:

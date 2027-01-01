@@ -33,7 +33,7 @@ on:
         default: main
         required: true
       version:
-        description: The version to tag (empty - the one in the project's files). Give one for a branch, such as 0.1.0-test
+        description: The version to tag (empty - the one in the project's files). Give one for a branch, such as 0.6.1-test
         type: string
         default: ""
       latest:

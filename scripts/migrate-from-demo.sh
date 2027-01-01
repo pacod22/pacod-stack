@@ -87,14 +87,14 @@ for vol in $(docker volume ls -q --filter "label=com.docker.compose.project=$OLD
 	[ -z "$version" ] || set -- "$@" --label "com.docker.compose.version=$version"
 	say "copying $vol to $new"
 	docker volume create "$@" "$new" >/dev/null
-	docker run --rm --network none -v "$vol:/from:ro" -v "$new:/to" alpine:3.20 cp -a /from/. /to/ ||
+	docker run --rm --network none -v "$vol:/from:ro" -v "$new:/to" alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc cp -a /from/. /to/ ||
 		{ docker volume rm "$new" >/dev/null; say "the copy of $vol failed; run make migrate again" >&2; exit 1; }
 	copied="$copied $vol"
 done
 # The baseline names each volume it holds (scripts/baseline.sh): its copies of the old ones become
 # the new ones', or a reset would restore into the old volumes and leave the stack as it is.
 if docker volume inspect "$NEW-baseline" >/dev/null 2>&1; then
-	docker run --rm --network none -v "$NEW-baseline:/baseline" -e OLD="$OLD" -e NEW="$NEW" alpine:3.20 sh -euc '
+	docker run --rm --network none -v "$NEW-baseline:/baseline" -e OLD="$OLD" -e NEW="$NEW" alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc sh -euc '
 		c=/baseline/current
 		[ -d "$c" ] || exit 0
 		for f in "$c/${OLD}"_*.tar.zst; do

@@ -84,6 +84,10 @@ jobs:
     # keeps the newest. Not one group for the workflow, where a project would cancel another's.
     concurrency:
       group: publish-${{ matrix.project }}
+    # A called workflow cannot give itself more than this; there only the job that signs takes it.
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/publish-project.yml
     with:
       project: ${{ matrix.project }}

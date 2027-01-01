@@ -10,13 +10,15 @@ runner; jobs run side by side, each once per architecture on a runner of that ar
       The version and the build jobs. Fails when a Dockerfile, a target or the version is missing,
       before anything is built.
   images.py build <project> <job> --source DIR --version V --commit SHA --arch amd64|arm64
-                  [--push --digests DIR]
-      Builds a job's images. With --push each goes to the registry by its digest alone, without a
-      tag, and the digest into DIR; without, the result is thrown away.
-  images.py tag <project> --version V --commit SHA --digests DIR [--latest]
-      Joins the two architectures of every image under its tags: the version, sha-<commit> and,
-      with --latest, latest. Only when every image of the project has both: a build that failed
-      moves no tag.
+                  --scanner IMAGE [--push --digests DIR]
+      Builds a job's images, each with an SBOM that IMAGE (a BuildKit scanner) makes of it. With
+      --push each goes to the registry by its digest alone, without a tag, and the digest into DIR;
+      without, the result is thrown away.
+  images.py tag <project> --version V --commit SHA --digests DIR --identity URL [--latest]
+      Joins the two architectures of every image under sha-<commit>, looks for both SBOMs, and signs
+      the result with cosign as the workflow that runs (URL, which the signature is then checked
+      against). Only when every image of the project got this far do its version and, with --latest,
+      latest move: they never name an image that is not signed, and a run that fails leaves them.
 
 select and plan print GitHub's output lines (name=value) and the last two act. DIR is a checkout
 of the project. Works outside GitHub as well (README: Publishing the images).
@@ -38,7 +40,10 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any
 
+REGISTRY = "docker.io"
 MANIFEST = Path(__file__).resolve().parent.parent / "publish" / "images.json"
+# Who vouches for the identity of a workflow on GitHub.
+ISSUER = "https://token.actions.githubusercontent.com"
 RUNNERS = {"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"}
 # What Docker takes as a tag.
 TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
@@ -149,6 +154,7 @@ def build_command(
     args: dict[str, str] | None = None,
     contexts: dict[str, Path] | None = None,
     metadata: Path | None = None,
+    scanner: str = "",
 ) -> list[str]:
     command = ["docker", "buildx", "build", "--platform", f"linux/{arch}", "--progress", "plain"]
     command += ["--file", str(source / image["file"])]
@@ -162,6 +168,8 @@ def build_command(
         command += ["--build-context", f"{name}={path}"]
     if metadata:
         command += ["--metadata-file", str(metadata)]
+    if scanner:
+        command += ["--attest", f"type=sbom,generator={scanner}"]
     return [*command, "--output", output, str(source / image.get("context", "."))]
 
 
@@ -179,6 +187,7 @@ def build(
     version: str,
     commit: str,
     arch: str,
+    scanner: str,
     push: bool,
     digests: Path | None,
 ) -> None:
@@ -189,7 +198,7 @@ def build(
         raise Refused("--push needs --digests")
     for image in job["images"]:
         print(f"::group::{image['image']} ({arch})", flush=True)
-        repository = f"docker.io/{manifest['namespace']}/{image['image']}"
+        repository = f"{REGISTRY}/{manifest['namespace']}/{image['image']}"
         output = "type=cacheonly"
         if push:
             output = f"type=image,name={repository},push-by-digest=true,name-canonical=true,push=true"
@@ -221,6 +230,7 @@ def build(
                     },
                     contexts=contexts,
                     metadata=metadata,
+                    scanner=scanner,
                 )
             )
             if push and digests is not None:
@@ -248,47 +258,90 @@ def read_digests(project: dict[str, Any], digests: Path) -> dict[str, list[str]]
     return found
 
 
-def tags(version: str, commit: str, latest: bool) -> list[str]:
-    return [version, f"sha-{commit[:7]}", *(["latest"] if latest else [])]
-
-
 def tag(
-    manifest: dict[str, Any], name: str, *, version: str, commit: str, digests: Path, latest: bool
+    manifest: dict[str, Any],
+    name: str,
+    *,
+    version: str,
+    commit: str,
+    digests: Path,
+    identity: str,
+    latest: bool,
 ) -> str:
-    """Sets the tags and returns the run's summary (Markdown)."""
+    """Signs the images, sets their tags and returns the run's summary (Markdown)."""
     found = read_digests(project_of(manifest, name), digests)
-    names = tags(check_version(version), commit, latest)
+    at_commit = f"sha-{commit[:7]}"
+    moving = [check_version(version), *(["latest"] if latest else [])]
     lines = [
         f"### {name} {version} ({commit[:7]})",
         "",
-        f"Tags: {', '.join(f'`{t}`' for t in names)}, for {' and '.join(RUNNERS)}.",
+        f"Tags: {', '.join(f'`{t}`' for t in [*moving, at_commit])}, for {' and '.join(RUNNERS)}.",
+        f"Signed by `{identity}`.",
         "",
-        "| Image | Digest |",
-        "|---|---|",
+        "| Image | Digest | Packages in the SBOM |",
+        "|---|---|---|",
     ]
+    signed: dict[str, str] = {}
     for image, sources in found.items():
         repository = f"{manifest['namespace']}/{image}"
-        command = ["docker", "buildx", "imagetools", "create"]
-        for t in names:
-            command += ["--tag", f"docker.io/{repository}:{t}"]
-        run([*command, *(f"docker.io/{repository}@{digest}" for digest in sources)])
-        raw = subprocess.run(
-            ["docker", "buildx", "imagetools", "inspect", "--raw", f"docker.io/{repository}:{names[1]}"],
-            check=True,
-            capture_output=True,
-        ).stdout
-        missing = set(RUNNERS) - architectures(raw)
+        at = f"{REGISTRY}/{repository}"
+        join(at, [at_commit], sources)
+        index = inspect(f"{at}:{at_commit}", "--raw")
+        missing = set(RUNNERS) - architectures(index)
         if missing:
-            raise Refused(f"{repository}:{names[1]} is not there for {', '.join(sorted(missing))}")
-        digest = hashlib.sha256(raw).hexdigest()
+            raise Refused(f"{repository}:{at_commit} is not there for {', '.join(sorted(missing))}")
+        digest = f"sha256:{hashlib.sha256(index).hexdigest()}"
+        count = packages(inspect(f"{at}@{digest}", "--format", "{{json .SBOM}}"))
+        if empty := [arch for arch in RUNNERS if not count.get(arch)]:
+            raise Refused(f"{repository}:{at_commit} has no SBOM, or an empty one, for {', '.join(empty)}")
+        sign(f"{at}@{digest}", identity)
+        signed[at] = digest
         link = f"[{repository}](https://hub.docker.com/r/{repository}/tags)"
-        lines.append(f"| {link} | `sha256:{digest}` |")
+        lines.append(f"| {link} | `{digest}` | {', '.join(f'{count[a]} ({a})' for a in RUNNERS)} |")
+    for at, digest in signed.items():
+        join(at, moving, [digest])
+        for t in moving:
+            if hashlib.sha256(inspect(f"{at}:{t}", "--raw")).hexdigest() != digest.removeprefix("sha256:"):
+                raise Refused(f"{at}:{t} is not the image that was signed ({digest})")
     return "\n".join(lines) + "\n\n"
+
+
+def join(at: str, names: list[str], digests: list[str]) -> None:
+    """Puts images of a repository under tags; a single one, an index, as it is."""
+    command = ["docker", "buildx", "imagetools", "create"]
+    for name in names:
+        command += ["--tag", f"{at}:{name}"]
+    run([*command, *(f"{at}@{digest}" for digest in digests)])
+
+
+def inspect(reference: str, *options: str) -> bytes:
+    command = ["docker", "buildx", "imagetools", "inspect", *options, reference]
+    return subprocess.run(command, check=True, capture_output=True).stdout
 
 
 def architectures(index: bytes) -> set[str]:
     platforms = [m.get("platform", {}) for m in json.loads(index).get("manifests", [])]
     return {p["architecture"] for p in platforms if p.get("os") == "linux"}
+
+
+def packages(sboms: bytes) -> dict[str, int]:
+    """How many packages the SBOM of each architecture names, of the SBOMs as buildx prints them."""
+    return {
+        platform.removeprefix("linux/"): sum(
+            any(ref.get("referenceType") == "purl" for ref in package.get("externalRefs", []))
+            for package in (sbom.get("SPDX") or {}).get("packages", [])
+        )
+        for platform, sbom in (json.loads(sboms) or {}).items()
+    }
+
+
+def sign(reference: str, identity: str) -> None:
+    """Signs an index, and with it all it names by digest: both images and their SBOMs.
+
+    Without a key: cosign takes the workflow's identity from GitHub, and the certificate names it."""
+    run(["cosign", "sign", "--yes", reference])
+    check = ["--certificate-identity", identity, "--certificate-oidc-issuer", ISSUER]
+    run(["cosign", "verify", *check, "--output", "text", reference])
 
 
 # ---- command line ---------------------------------------------------------------------------------
@@ -320,6 +373,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--version", required=True, type=check_version)
     p.add_argument("--commit", required=True, type=commit_id)
     p.add_argument("--arch", required=True, choices=RUNNERS)
+    p.add_argument("--scanner", required=True)
     p.add_argument("--push", action="store_true")
     p.add_argument("--digests", type=Path)
 
@@ -328,6 +382,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--version", required=True, type=check_version)
     p.add_argument("--commit", required=True, type=commit_id)
     p.add_argument("--digests", type=Path, required=True)
+    p.add_argument("--identity", required=True)
     p.add_argument("--latest", action="store_true")
 
     try:
@@ -349,6 +404,7 @@ def main(argv: list[str]) -> int:
                 version=a.version,
                 commit=a.commit,
                 arch=a.arch,
+                scanner=a.scanner,
                 push=a.push,
                 digests=a.digests,
             )
@@ -359,6 +415,7 @@ def main(argv: list[str]) -> int:
                 version=a.version,
                 commit=a.commit,
                 digests=a.digests,
+                identity=a.identity,
                 latest=a.latest,
             )
             print(summary)

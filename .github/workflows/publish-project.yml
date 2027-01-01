@@ -2,13 +2,16 @@ name: Publish one project
 
 # The images of one project, for publish-images.yml, which is the one to start.
 #
-#   plan   one commit and one version for everything below, and the build jobs
-#   build  every image, on a runner of each architecture; pushed by digest, without a tag
-#   tag    both architectures of every image under its tags, once all of them are there: a build
-#          that fails leaves the project's tags where they were
+#   plan   one commit and one version for everything below, and the build jobs; refuses a project
+#          with a third-party image that is not pinned by digest (scripts/pins.py)
+#   build  every image with its SBOM, on a runner of each architecture; pushed by digest, without a
+#          tag
+#   tag    both architectures of every image as one, signed (cosign); then the project's tags, once
+#          all of its images are signed: a run that fails leaves them where they were
 #
 # A project's own code runs in "build" (its Dockerfiles), inside BuildKit's container, which the
-# token for Docker Hub never enters.
+# token for Docker Hub never enters. Only "tag", which runs none of it, may sign: id-token gives a
+# job this workflow's identity, the one the README tells people to check. So no other job gets it.
 
 on:
   workflow_call:
@@ -61,6 +64,9 @@ jobs:
           path: source
       - id: commit
         run: echo "commit=$(git -C source rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Third-party images are pinned
+        run: git -C source ls-files | python3 -I stack/scripts/pins.py check --root source
+        shell: bash
       - id: plan
         env:
           VERSION: ${{ inputs.version }}
@@ -84,6 +90,9 @@ jobs:
       ARCH: ${{ matrix.arch }}
       VERSION: ${{ needs.plan.outputs.version }}
       COMMIT: ${{ needs.plan.outputs.commit }}
+      BUILDKIT: moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+      # Makes the SBOMs (Syft).
+      SCANNER: docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,7 +113,9 @@ jobs:
           df -h /
       # Docker's own builder cannot push an image without a tag.
       - name: Builder
-        run: docker buildx create --name publish --driver docker-container --bootstrap --use
+        run: |
+          docker buildx create --name publish --driver docker-container \
+            --driver-opt "image=$BUILDKIT" --bootstrap --use
       - name: Sign in to Docker Hub
         if: inputs.push
         env:
@@ -116,7 +127,8 @@ jobs:
           PUSH: ${{ inputs.push && '--push' || '' }}
         run: |
           python3 -I stack/scripts/images.py build "$PROJECT" "$JOB" --source source \
-            --version="$VERSION" --commit "$COMMIT" --arch "$ARCH" --digests digests ${PUSH:+"$PUSH"}
+            --version="$VERSION" --commit "$COMMIT" --arch "$ARCH" --scanner "$SCANNER" \
+            --digests digests ${PUSH:+"$PUSH"}
       - name: Disk
         if: always()
         run: df -h /
@@ -135,7 +147,10 @@ jobs:
     if: inputs.push
     needs: [plan, build]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       COMMIT: ${{ needs.plan.outputs.commit }}
@@ -149,14 +164,17 @@ jobs:
           pattern: digests-${{ inputs.project }}-*
           path: digests
           merge-multiple: true
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Sign in to Docker Hub
         env:
           NAMESPACE: ${{ needs.plan.outputs.namespace }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: echo "$DOCKERHUB_TOKEN" | docker login docker.io --username "$NAMESPACE" --password-stdin
-      - name: Tag
+      - name: Sign and tag
         env:
           LATEST: ${{ inputs.latest && '--latest' || '' }}
+          # This file at the branch the run started from, as GitHub names it in the certificate.
+          IDENTITY: ${{ github.server_url }}/${{ github.repository }}/.github/workflows/publish-project.yml@${{ github.ref }}
         run: |
           python3 -I stack/scripts/images.py tag "$PROJECT" --version="$VERSION" --commit "$COMMIT" \
-            --digests digests ${LATEST:+"$LATEST"}
+            --digests digests --identity "$IDENTITY" ${LATEST:+"$LATEST"}

@@ -87,7 +87,7 @@ HF_CACHE_OLD := pacod-demo_pacod-hf-cache
 .PHONY: help up run start redeploy restart verify down stop clean remove build status ps logs urls bootstrap \
 	preflight network tools init render seed hosts config shots cms-space cms-seed cms-articles \
 	baseline first-baseline reset scheduler reset-image google prune migrate id-check test dc \
-	backup backup-test restore
+	backup backup-test restore pins pins-update
 
 help:
 	@echo "pacod full stack (configuration: stack.env)"
@@ -121,6 +121,8 @@ help:
 	@echo "  make shots     retake the home page's screenshots from the running stack"
 	@echo "  make id-check  pacod-id's checks of its configuration with other applications' clients (id-apps/)"
 	@echo "  make test      the scripts' own tests"
+	@echo "  make pins      are the third-party images of all ten checkouts pinned by digest?"
+	@echo "  make pins-update [ONLY=\"<name>...\"]   give their tags the digests they have now (README: Third-party images)"
 	@echo "  make migrate   once, on a checkout that ran as pacod-demo: its configuration, containers, volumes"
 	@echo "  make dc ARGS=\"<compose arguments>\"   docker compose on the stack's project (e.g. ARGS=\"up -d pacod-postgres\")"
 	@echo ""
@@ -221,7 +223,7 @@ network:
 		docker volume create $(HF_CACHE) >/dev/null; \
 		if docker volume inspect $(HF_CACHE_OLD) >/dev/null 2>&1; then \
 			echo "network: copying the models from $(HF_CACHE_OLD) (make migrate says how to remove it)"; \
-			docker run --rm -v $(HF_CACHE_OLD):/from:ro -v $(HF_CACHE):/to alpine:3.20 cp -a /from/. /to/ || \
+			docker run --rm -v $(HF_CACHE_OLD):/from:ro -v $(HF_CACHE):/to alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc cp -a /from/. /to/ || \
 				{ docker volume rm $(HF_CACHE) >/dev/null; echo "network: the copy failed; run it again" >&2; exit 1; }; \
 		fi; }
 
@@ -316,6 +318,22 @@ id-check: render
 test: tools
 	@docker run --rm --network none --user $$(id -u):$$(id -g) -v "$(CURDIR):/work" $(TOOLS) \
 		python3 -I -m unittest discover -s /work/scripts -p 'test_*.py'
+
+# ---- third-party images -----------------------------------------------------------------------------
+# By digest everywhere, and the same one for a tag in all ten checkouts (scripts/pins.py): pins checks
+# that, pins-update gives every tag the digest it has now (ONLY: of those) and leaves the commits
+# to you. The checkouts' tracked files only; the tools image has no git, so they are listed here.
+CHECKOUTS := pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-broker pacod-aggregator pacod-gate
+PINS = { git ls-files | sed 's|^|$(notdir $(CURDIR))/|'; for r in $(CHECKOUTS); do \
+		[ ! -d ../$$r ] || git -C ../$$r ls-files | sed "s|^|$$r/|"; done; } | \
+	docker run --rm -i --user $$(id -u):$$(id -g) -v "$(CURDIR)/..:/src" $(TOOLS) \
+	python3 -I "/src/$(notdir $(CURDIR))/scripts/pins.py"
+
+pins: tools
+	@$(PINS) check --root /src
+
+pins-update: tools
+	@$(PINS) update --root /src $(ONLY)
 
 # ---- the nightly reset ------------------------------------------------------------------------------
 #
@@ -454,7 +472,7 @@ cms-articles: render
 	if [ -n "$$other" ]; then \
 		echo "cms-articles: the CMS's files are not all yours, though the studio runs as you (overlays/cms.yml): $$other" >&2; \
 		echo "  so it stores no new picture (\"Failed to store image file\"). Give them to you; the website keeps running:" >&2; \
-		echo "  docker run --rm -v \"$(CURDIR)/.state/cms/storage:/s\" alpine:3.24.3 chown -R \"$$(id -u):$$(id -g)\" /s" >&2; \
+		echo "  docker run --rm -v \"$(CURDIR)/.state/cms/storage:/s\" alpine:3.24.3@sha256:be2656061b536c1883c4034790e21d0a09c5aaaf51968b89368a3c0371ea2c9a chown -R \"$$(id -u):$$(id -g)\" /s" >&2; \
 		if [ -n "$(APPLY)" ]; then exit 1; fi; \
 		echo "  (a dry run writes nothing, so it goes on; APPLY=1 stops here)" >&2; \
 	fi

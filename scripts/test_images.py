@@ -16,6 +16,7 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 WORKFLOW = HERE.parent / ".github" / "workflows" / "publish-images.yml"
+PROJECT = WORKFLOW.with_name("publish-project.yml")
 spec = importlib.util.spec_from_file_location("images", HERE / "images.py")
 assert spec and spec.loader
 images = importlib.util.module_from_spec(spec)
@@ -24,6 +25,8 @@ spec.loader.exec_module(images)
 
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 AMD, ARM = "sha256:" + "a" * 64, "sha256:" + "b" * 64
+IDENTITY = "https://git.example.org/stack/.github/workflows/publish-project.yml@refs/heads/main"
+SCANNER = "scanner:1@sha256:" + "c" * 64
 MANIFEST = {
     "namespace": "example",
     "source": "https://git.example.org",
@@ -108,6 +111,17 @@ class ListTest(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         triggers = text[text.index("\non:\n") + 5 : text.index("\npermissions:")]
         self.assertEqual(re.findall(r"(?m)^  (\w+):", triggers), ["workflow_dispatch"])
+
+    def test_only_the_job_that_signs_may_sign(self) -> None:
+        # Whoever has id-token can sign as this workflow: not a job that runs a project's code, and
+        # the caller only because a called workflow gets no more than it has.
+        for path, jobs in ((WORKFLOW, ["project"]), (PROJECT, ["tag"])):
+            text = path.read_text(encoding="utf-8")
+            of_job = re.split(r"(?m)^  (\w+):\n", text[text.index("\njobs:\n") :])
+            named = dict(zip(of_job[1::2], of_job[2::2], strict=True))
+            self.assertEqual([j for j, body in named.items() if "id-token: write" in body], jobs)
+            self.assertEqual(text.count("id-token: write"), 1)
+        self.assertNotIn("source", re.findall(r"path: (\w+)", named["tag"]))
 
 
 class SelectTest(unittest.TestCase):
@@ -199,6 +213,8 @@ class DockerTest(Case):
         super().setUp()
         self.calls: list[list[str]] = []
         self.platforms = ["amd64", "arm64"]
+        self.sboms = {"linux/amd64": 3, "linux/arm64": 2}
+        self.unsigned = ""  # an image whose signature does not check out
         for patch in (
             mock.patch.object(images.subprocess, "run", self.docker),
             contextlib.redirect_stdout(io.StringIO()),
@@ -211,8 +227,16 @@ class DockerTest(Case):
         if "--metadata-file" in command:
             path = Path(command[command.index("--metadata-file") + 1])
             path.write_text(json.dumps({"containerimage.digest": AMD}), encoding="utf-8")
-        index = {"manifests": [{"platform": {"os": "linux", "architecture": p}} for p in self.platforms]}
-        return subprocess.CompletedProcess(command, 0, json.dumps(index).encode())
+        if command[:2] == ["cosign", "verify"] and self.unsigned and self.unsigned in command[-1]:
+            raise subprocess.CalledProcessError(1, command)
+        answer: object = {
+            "manifests": [{"platform": {"os": "linux", "architecture": p}} for p in self.platforms]
+        }
+        if "{{json .SBOM}}" in command:
+            package = {"externalRefs": [{"referenceType": "purl", "referenceLocator": "pkg:x/y"}]}
+            # The document itself is a package too, without a purl.
+            answer = {p: {"SPDX": {"packages": [{}, *[package] * n]}} for p, n in self.sboms.items()}
+        return subprocess.CompletedProcess(command, 0, json.dumps(answer).encode())
 
     def build(self, job: str, push: bool) -> None:
         images.build(
@@ -223,6 +247,7 @@ class DockerTest(Case):
             version="0.3.1",
             commit=COMMIT,
             arch="amd64",
+            scanner=SCANNER,
             push=push,
             digests=self.dir / "digests",
         )
@@ -253,6 +278,15 @@ class DockerTest(Case):
         self.assertEqual(tool[tool.index("--build-context") + 1], f"program={dest}")
         self.assertEqual(tool[-1], str(self.dir / "pack"))
 
+    def test_the_image_gets_an_sbom_and_its_parts_none(self) -> None:
+        # Not a stage's own build: its SBOM would be a file among the stage's files.
+        for push in (True, False):
+            self.calls.clear()
+            self.build("tool", push=push)
+            program, tool = self.calls
+            self.assertNotIn("--attest", program)
+            self.assertEqual(tool[tool.index("--attest") + 1], f"type=sbom,generator={SCANNER}")
+
     def digests(self) -> Path:
         for name in ("shop-api", "shop-job", "shop-tool"):
             self.write(f"digests/{name}.amd64", AMD)
@@ -261,21 +295,68 @@ class DockerTest(Case):
 
     def tag(self, digests: Path, latest: bool = True) -> str:
         return images.tag(
-            MANIFEST, "shop", version="0.3.1", commit=COMMIT, digests=digests, latest=latest
+            MANIFEST,
+            "shop",
+            version="0.3.1",
+            commit=COMMIT,
+            digests=digests,
+            identity=IDENTITY,
+            latest=latest,
         )
 
-    def test_both_architectures_under_every_tag(self) -> None:
+    def moved(self) -> list[str]:
+        """The tags set so far, in order."""
+        return [
+            call[i + 1].rpartition("/")[2] for call in self.calls for i, a in enumerate(call) if a == "--tag"
+        ]
+
+    def test_both_architectures_are_one_image(self) -> None:
         summary = self.tag(self.digests())
-        create = self.calls[0]
         self.assertEqual(
-            [create[i + 1].rpartition(":")[2] for i, a in enumerate(create) if a == "--tag"],
-            ["0.3.1", "sha-0123456", "latest"],
-        )
-        self.assertEqual(
-            create[-2:],
+            self.calls[0][-2:],
             [f"docker.io/example/shop-api@{AMD}", f"docker.io/example/shop-api@{ARM}"],
         )
         self.assertIn("example/shop-tool", summary)
+        self.assertIn("3 (amd64), 2 (arm64)", summary)
+
+    def test_the_version_and_latest_move_when_all_images_are_signed(self) -> None:
+        self.tag(self.digests())
+        names = ("shop-api", "shop-job", "shop-tool")
+        self.assertEqual(
+            self.moved(),
+            [f"{n}:sha-0123456" for n in names] + [f"{n}:{t}" for n in names for t in ("0.3.1", "latest")],
+        )
+        signing = [i for i, call in enumerate(self.calls) if call[0] == "cosign"]
+        moving = [i for i, call in enumerate(self.calls) if any(a.endswith(":0.3.1") for a in call)]
+        self.assertLess(max(signing), min(moving))
+
+    def test_what_is_signed_is_what_the_tags_name(self) -> None:
+        self.tag(self.digests())
+        signed = [call for call in self.calls if call[:2] == ["cosign", "sign"]]
+        checked = [call for call in self.calls if call[:2] == ["cosign", "verify"]]
+        latest = [call for call in self.calls if any(a.endswith(":latest") for a in call) and "create" in call]
+        self.assertEqual([c[-1] for c in signed], [c[-1] for c in checked])
+        self.assertEqual([c[-1] for c in signed], [c[-1] for c in latest])
+        for call in signed:
+            self.assertRegex(call[-1], r"^docker\.io/example/shop-\w+@sha256:[0-9a-f]{64}$")
+        for call in checked:
+            self.assertEqual(call[call.index("--certificate-identity") + 1], IDENTITY)
+            self.assertEqual(call[call.index("--certificate-oidc-issuer") + 1], images.ISSUER)
+
+    def test_a_signature_that_fails_moves_neither(self) -> None:
+        self.unsigned = "shop-tool"  # the last: the others are signed by then
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.tag(self.digests())
+        self.assertEqual({t.rpartition(":")[2] for t in self.moved()}, {"sha-0123456"})
+
+    def test_an_image_without_an_sbom_is_not_signed(self) -> None:
+        for sboms in ({"linux/amd64": 3}, {"linux/amd64": 3, "linux/arm64": 0}, {}):
+            self.calls.clear()
+            self.sboms = sboms
+            with self.subTest(sboms), self.assertRaisesRegex(images.Refused, "no SBOM.*arm64"):
+                self.tag(self.digests())
+            self.assertEqual(self.moved(), ["shop-api:sha-0123456"])
+            self.assertFalse([call for call in self.calls if call[0] == "cosign"])
 
     def test_latest_only_when_asked(self) -> None:
         self.tag(self.digests(), latest=False)

@@ -215,8 +215,11 @@ class DockerTest(Case):
         self.platforms = ["amd64", "arm64"]
         self.sboms = {"linux/amd64": 3, "linux/arm64": 2}
         self.unsigned = ""  # an image whose signature does not check out
+        self.unlisted = 0  # how often the registry does not list a signature yet
+        self.waits: list[int] = []
         for patch in (
             mock.patch.object(images.subprocess, "run", self.docker),
+            mock.patch.object(images.time, "sleep", self.waits.append),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             patch.__enter__()
@@ -229,6 +232,9 @@ class DockerTest(Case):
             path.write_text(json.dumps({"containerimage.digest": AMD}), encoding="utf-8")
         if command[:2] == ["cosign", "verify"] and self.unsigned and self.unsigned in command[-1]:
             raise subprocess.CalledProcessError(1, command)
+        if command[:2] == ["cosign", "verify"] and self.unlisted:
+            self.unlisted -= 1
+            raise subprocess.CalledProcessError(images.NO_SIGNATURE, command)
         answer: object = {
             "manifests": [{"platform": {"os": "linux", "architecture": p}} for p in self.platforms]
         }
@@ -348,6 +354,21 @@ class DockerTest(Case):
         with self.assertRaises(subprocess.CalledProcessError):
             self.tag(self.digests())
         self.assertEqual({t.rpartition(":")[2] for t in self.moved()}, {"sha-0123456"})
+        self.assertEqual(self.waits, [])
+
+    def test_a_signature_may_be_listed_a_moment_later(self) -> None:
+        self.unlisted = 2
+        self.tag(self.digests())
+        self.assertEqual(self.waits, list(images.SIGNATURE_WAITS[:2]))
+        self.assertEqual(len([c for c in self.calls if c[:2] == ["cosign", "sign"]]), 3)
+        self.assertEqual(self.moved()[-1], "shop-tool:latest")
+
+    def test_a_signature_that_is_never_listed_moves_neither(self) -> None:
+        self.unlisted = 1000
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.tag(self.digests())
+        self.assertEqual(self.waits, list(images.SIGNATURE_WAITS))
+        self.assertEqual(self.moved(), ["shop-api:sha-0123456"])
 
     def test_an_image_without_an_sbom_is_not_signed(self) -> None:
         for sboms in ({"linux/amd64": 3}, {"linux/amd64": 3, "linux/arm64": 0}, {}):

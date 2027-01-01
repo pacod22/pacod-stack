@@ -35,6 +35,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
@@ -44,6 +45,9 @@ REGISTRY = "docker.io"
 MANIFEST = Path(__file__).resolve().parent.parent / "publish" / "images.json"
 # Who vouches for the identity of a workflow on GitHub.
 ISSUER = "https://token.actions.githubusercontent.com"
+# The exit code of "cosign verify" for an image without any signature, and the seconds between attempts.
+NO_SIGNATURE = 10
+SIGNATURE_WAITS = (2, 4, 8, 16, 30, 30)
 RUNNERS = {"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"}
 # What Docker takes as a tag.
 TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
@@ -341,7 +345,18 @@ def sign(reference: str, identity: str) -> None:
     Without a key: cosign takes the workflow's identity from GitHub, and the certificate names it."""
     run(["cosign", "sign", "--yes", reference])
     check = ["--certificate-identity", identity, "--certificate-oidc-issuer", ISSUER]
-    run(["cosign", "verify", *check, "--output", "text", reference])
+    verify = ["cosign", "verify", *check, "--output", "text", reference]
+    # Docker Hub lists a new signature a moment after it has taken it. Only for that is there a wait:
+    # a signature that is there and not the right one is an error at once.
+    for wait in SIGNATURE_WAITS:
+        try:
+            return run(verify)
+        except subprocess.CalledProcessError as failed:
+            if failed.returncode != NO_SIGNATURE:
+                raise
+        print(f"The registry does not list the signature yet: again in {wait} s", flush=True)
+        time.sleep(wait)
+    run(verify)
 
 
 # ---- command line ---------------------------------------------------------------------------------

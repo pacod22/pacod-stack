@@ -37,6 +37,8 @@ import sys
 import tempfile
 import time
 import tomllib
+import urllib.error
+import urllib.request
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any
@@ -177,9 +179,11 @@ def build_command(
     return [*command, "--output", output, str(source / image.get("context", "."))]
 
 
-def run(command: list[str]) -> None:
+def run(command: list[str], sign_in: Path | None = None) -> None:
+    """Runs a command; with a folder, under the sign-in to Docker Hub that is there."""
     print("+", " ".join(command), flush=True)
-    subprocess.run(command, check=True)
+    env = {**os.environ, "DOCKER_CONFIG": str(sign_in)} if sign_in else None
+    subprocess.run(command, check=True, env=env)
 
 
 def build(
@@ -270,6 +274,7 @@ def tag(
     commit: str,
     digests: Path,
     identity: str,
+    sign_in: Path,
     latest: bool,
 ) -> str:
     """Signs the images, sets their tags and returns the run's summary (Markdown)."""
@@ -298,7 +303,7 @@ def tag(
         count = packages(inspect(f"{at}@{digest}", "--format", "{{json .SBOM}}"))
         if empty := [arch for arch in RUNNERS if not count.get(arch)]:
             raise Refused(f"{repository}:{at_commit} has no SBOM, or an empty one, for {', '.join(empty)}")
-        sign(f"{at}@{digest}", identity)
+        sign(f"{at}@{digest}", identity, sign_in)
         signed[at] = digest
         link = f"[{repository}](https://hub.docker.com/r/{repository}/tags)"
         lines.append(f"| {link} | `{digest}` | {', '.join(f'{count[a]} ({a})' for a in RUNNERS)} |")
@@ -339,11 +344,11 @@ def packages(sboms: bytes) -> dict[str, int]:
     }
 
 
-def sign(reference: str, identity: str) -> None:
+def sign(reference: str, identity: str, sign_in: Path) -> None:
     """Signs an index, and with it all it names by digest: both images and their SBOMs.
 
     Without a key: cosign takes the workflow's identity from GitHub, and the certificate names it."""
-    run(["cosign", "sign", "--yes", reference])
+    run(["cosign", "sign", "--yes", reference], sign_in)
     check = ["--certificate-identity", identity, "--certificate-oidc-issuer", ISSUER]
     verify = ["cosign", "verify", *check, "--output", "text", reference]
     # Docker Hub lists a new signature a moment after it has taken it. Only for that is there a wait:
@@ -357,6 +362,38 @@ def sign(reference: str, identity: str) -> None:
         print(f"The registry does not list the signature yet: again in {wait} s", flush=True)
         time.sleep(wait)
     run(verify)
+
+
+def pulls_left(sign_in: Path) -> str:
+    """What Docker Hub says about the pull limit of a sign-in. Asking costs no pull."""
+    image = "ratelimitpreview/test"  # Docker's own image for this question
+    who = "not signed in"
+    token = urllib.request.Request(
+        f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{image}:pull"
+    )
+    try:
+        auths = json.loads((sign_in / "config.json").read_text(encoding="utf-8")).get("auths", {})
+        if basic := auths.get("https://index.docker.io/v1/", {}).get("auth"):
+            token.add_header("Authorization", f"Basic {basic}")
+            who = "signed in"
+    except (OSError, ValueError):
+        pass
+    try:
+        with urllib.request.urlopen(token, timeout=30) as answer:
+            bearer = json.load(answer)["token"]
+        head = urllib.request.Request(
+            f"https://registry-1.docker.io/v2/{image}/manifests/latest",
+            method="HEAD",
+            headers={"Authorization": f"Bearer {bearer}"},
+        )
+        with urllib.request.urlopen(head, timeout=30) as answer:
+            headers = answer.headers
+    except urllib.error.HTTPError as refused:
+        headers = refused.headers
+    except (OSError, ValueError, KeyError) as error:
+        return f"{who}: unknown ({error})"
+    limit, left = headers.get("RateLimit-Limit"), headers.get("RateLimit-Remaining")
+    return f"{who}: {left} left of {limit} (w: seconds)" if limit else f"{who}: no limit"
 
 
 # ---- command line ---------------------------------------------------------------------------------
@@ -398,7 +435,11 @@ def main(argv: list[str]) -> int:
     p.add_argument("--commit", required=True, type=commit_id)
     p.add_argument("--digests", type=Path, required=True)
     p.add_argument("--identity", required=True)
+    p.add_argument("--sign-in", type=Path, required=True, help="the folder of the sign-in that may push")
     p.add_argument("--latest", action="store_true")
+
+    p = commands.add_parser("limit")
+    p.add_argument("sign_in", type=Path, nargs="+")
 
     try:
         a = parser.parse_args(argv)
@@ -423,6 +464,9 @@ def main(argv: list[str]) -> int:
                 push=a.push,
                 digests=a.digests,
             )
+        elif a.command == "limit":
+            for folder in a.sign_in:
+                print(f"{folder}: {pulls_left(folder)}")
         else:
             summary = tag(
                 manifest,
@@ -431,6 +475,7 @@ def main(argv: list[str]) -> int:
                 commit=a.commit,
                 digests=a.digests,
                 identity=a.identity,
+                sign_in=a.sign_in,
                 latest=a.latest,
             )
             print(summary)

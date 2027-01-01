@@ -50,6 +50,9 @@ ISSUER = "https://token.actions.githubusercontent.com"
 # The exit code of "cosign verify" for an image without any signature, and the seconds between attempts.
 NO_SIGNATURE = 10
 SIGNATURE_WAITS = (2, 4, 8, 16, 30, 30)
+# What an image takes of our sign-in's pull limit: to sign and tag it, and of that to move its tags.
+# Measured on 2027-01-01: 15 for the two of pacod-benchmark. More here, as a limit must not end a run halfway.
+PULLS, PULLS_TO_MOVE = 10, 5
 RUNNERS = {"amd64": "ubuntu-24.04", "arm64": "ubuntu-24.04-arm"}
 # What Docker takes as a tag.
 TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
@@ -182,7 +185,11 @@ def build_command(
 def run(command: list[str], sign_in: Path | None = None) -> None:
     """Runs a command; with a folder, under the sign-in to Docker Hub that is there."""
     print("+", " ".join(command), flush=True)
-    env = {**os.environ, "DOCKER_CONFIG": str(sign_in)} if sign_in else None
+    env = None
+    if sign_in:
+        # Buildx keeps its builders in Docker's folder: they stay where they are.
+        docker = os.environ.get("DOCKER_CONFIG") or str(Path.home() / ".docker")
+        env = {"BUILDX_CONFIG": f"{docker}/buildx", **os.environ, "DOCKER_CONFIG": str(sign_in)}
     subprocess.run(command, check=True, env=env)
 
 
@@ -198,18 +205,23 @@ def build(
     scanner: str,
     push: bool,
     digests: Path | None,
+    sign_in: Path | None = None,
 ) -> None:
     job = next((j for j in project_of(manifest, name)["jobs"] if j["name"] == job_name), None)
     if job is None:
         raise Refused(f"{name} has no job {job_name}")
-    if push and digests is None:
-        raise Refused("--push needs --digests")
+    if push and (digests is None or sign_in is None):
+        raise Refused("--push needs --digests and --sign-in")
     for image in job["images"]:
         print(f"::group::{image['image']} ({arch})", flush=True)
         repository = f"{REGISTRY}/{manifest['namespace']}/{image['image']}"
-        output = "type=cacheonly"
+        # Built without our sign-in, whose pulls are limited; then pushed under it, out of the builder's
+        # cache. One build cannot do both: for an image that shares layers with the one before, it asks
+        # for two repositories at once, and for that Buildx passes over a sign-in for pushing alone.
+        outputs: list[tuple[str, Path | None]] = [("type=cacheonly", None)]
         if push:
-            output = f"type=image,name={repository},push-by-digest=true,name-canonical=true,push=true"
+            to = f"type=image,name={repository},push-by-digest=true,name-canonical=true,push=true"
+            outputs.append((to, sign_in))
         with tempfile.TemporaryDirectory() as scratch:
             # A stage that comes from a Dockerfile of its own (pacod-gate's program), built first and
             # put in the place of the stage of that name.
@@ -222,8 +234,8 @@ def build(
                     )
                 )
             metadata = Path(scratch) / "metadata.json"
-            run(
-                build_command(
+            for output, who in outputs:
+                command = build_command(
                     image,
                     source=source,
                     arch=arch,
@@ -240,7 +252,7 @@ def build(
                     metadata=metadata,
                     scanner=scanner,
                 )
-            )
+                run(command, who)
             if push and digests is not None:
                 digest = json.loads(metadata.read_text(encoding="utf-8"))["containerimage.digest"]
                 digests.mkdir(parents=True, exist_ok=True)
@@ -290,6 +302,7 @@ def tag(
         "| Image | Digest | Packages in the SBOM |",
         "|---|---|---|",
     ]
+    enough_pulls(sign_in, PULLS * len(found), "nothing is signed yet")
     signed: dict[str, str] = {}
     for image, sources in found.items():
         repository = f"{manifest['namespace']}/{image}"
@@ -307,6 +320,7 @@ def tag(
         signed[at] = digest
         link = f"[{repository}](https://hub.docker.com/r/{repository}/tags)"
         lines.append(f"| {link} | `{digest}` | {', '.join(f'{count[a]} ({a})' for a in RUNNERS)} |")
+    enough_pulls(sign_in, PULLS_TO_MOVE * len(signed), f"no {' or '.join(moving)} has moved yet")
     for at, digest in signed.items():
         join(at, moving, [digest], sign_in)
         for t in moving:
@@ -366,7 +380,16 @@ def sign(reference: str, identity: str, sign_in: Path) -> None:
     run(verify)
 
 
-def pulls_left(sign_in: Path) -> str:
+def enough_pulls(sign_in: Path, needed: int, state: str) -> None:
+    left, said = pulls_left(sign_in)
+    if left is not None and left < needed:
+        raise Refused(
+            f"Docker Hub's pull limit: {said}, and {needed} are needed; {state}. "
+            "Run the failed job again in an hour"
+        )
+
+
+def pulls_left(sign_in: Path) -> tuple[int | None, str]:
     """What Docker Hub says about the pull limit of a sign-in. Asking costs no pull."""
     image = "ratelimitpreview/test"  # Docker's own image for this question
     who = "not signed in"
@@ -393,9 +416,11 @@ def pulls_left(sign_in: Path) -> str:
     except urllib.error.HTTPError as refused:
         headers = refused.headers
     except (OSError, ValueError, KeyError) as error:
-        return f"{who}: unknown ({error})"
+        return None, f"{who}: unknown ({error})"
     limit, left = headers.get("RateLimit-Limit"), headers.get("RateLimit-Remaining")
-    return f"{who}: {left} left of {limit} (w: seconds)" if limit else f"{who}: no limit"
+    if not limit or not left:
+        return None, f"{who}: no limit"
+    return int(left.partition(";")[0]), f"{who}: {left} left of {limit} (w: seconds)"
 
 
 # ---- command line ---------------------------------------------------------------------------------
@@ -430,6 +455,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--scanner", required=True)
     p.add_argument("--push", action="store_true")
     p.add_argument("--digests", type=Path)
+    p.add_argument("--sign-in", type=Path, help="the folder of the sign-in that may push")
 
     p = commands.add_parser("tag")
     p.add_argument("project")
@@ -465,10 +491,11 @@ def main(argv: list[str]) -> int:
                 scanner=a.scanner,
                 push=a.push,
                 digests=a.digests,
+                sign_in=a.sign_in,
             )
         elif a.command == "limit":
             for folder in a.sign_in:
-                print(f"{folder}: {pulls_left(folder)}")
+                print(f"{folder}: {pulls_left(folder)[1]}")
         else:
             summary = tag(
                 manifest,

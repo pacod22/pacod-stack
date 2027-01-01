@@ -126,8 +126,7 @@ class ListTest(unittest.TestCase):
 
     def test_the_workflow_signs_in_for_pushing_alone(self) -> None:
         text = PROJECT.read_text(encoding="utf-8")
-        # Buildx compares a repository's whole name: with "pacod22" in it, this would match no image.
-        self.assertRegex(text, r"\n  PUSH_ONLY: \S+/\.docker/buildx/config/registry-1\.docker\.io@push\n")
+        self.assertRegex(text, r"\n  PUSH_ONLY: /home/runner/\.docker-push\n")
         logins = [line for line in text.splitlines() if "docker login" in line]
         self.assertEqual(len(logins), 2)
         for line in logins:
@@ -228,9 +227,13 @@ class DockerTest(Case):
         self.unsigned = ""  # an image whose signature does not check out
         self.unlisted = 0  # how often the registry does not list a signature yet
         self.waits: list[int] = []
+        self.pulls: list[int | None] = []  # the answers about the pull limit; then there is none
         for patch in (
             mock.patch.object(images.subprocess, "run", self.docker),
             mock.patch.object(images.time, "sleep", self.waits.append),
+            mock.patch.object(
+                images, "pulls_left", lambda _: (self.pulls.pop(0) if self.pulls else None, "so many")
+            ),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             patch.__enter__()
@@ -272,11 +275,12 @@ class DockerTest(Case):
             scanner=SCANNER,
             push=push,
             digests=self.dir / "digests",
+            sign_in=SIGN_IN,
         )
 
     def test_a_push_goes_by_digest_and_records_it(self) -> None:
         self.build("rust", push=True)
-        api, job = self.calls
+        api, job = self.signed_in
         output = api[api.index("--output") + 1]
         self.assertIn("name=docker.io/example/shop-api,push-by-digest=true", output)
         self.assertEqual(api[api.index("--target") + 1], "api")
@@ -287,6 +291,32 @@ class DockerTest(Case):
         self.assertEqual((self.dir / "digests/shop-api.amd64").read_text(), AMD)
         self.assertEqual((self.dir / "digests/shop-job.amd64").read_text(), AMD)
 
+    def test_it_is_built_without_our_sign_in_and_then_pushed_with_it(self) -> None:
+        self.build("rust", push=True)
+        built, pushed = self.calls[::2], self.calls[1::2]
+        self.assertEqual(self.signed_in, pushed)
+        for first, second in zip(built, pushed, strict=True):
+            at = first.index("--output") + 1
+            self.assertEqual(first[at], "type=cacheonly")
+            # But for that, and for the file of a folder of its own, the same: all of it is in the cache.
+            self.assertEqual([*first[:at], *first[at + 1 :]], [*second[:at], *second[at + 1 :]])
+
+    def test_a_push_needs_a_sign_in(self) -> None:
+        with self.assertRaisesRegex(images.Refused, "--sign-in"):
+            images.build(
+                MANIFEST,
+                "shop",
+                "rust",
+                source=self.dir,
+                version="0.3.1",
+                commit=COMMIT,
+                arch="amd64",
+                scanner=SCANNER,
+                push=True,
+                digests=self.dir / "digests",
+            )
+        self.assertEqual(self.calls, [])
+
     def test_without_push_nothing_leaves_the_machine(self) -> None:
         self.build("rust", push=False)
         self.assertEqual([c[c.index("--output") + 1] for c in self.calls], ["type=cacheonly"] * 2)
@@ -294,7 +324,7 @@ class DockerTest(Case):
 
     def test_a_stage_of_its_own_is_built_first(self) -> None:
         self.build("tool", push=True)
-        program, tool = self.calls
+        program, tool, _ = self.calls
         dest = program[program.index("--output") + 1].removeprefix("type=local,dest=")
         self.assertEqual(program[-1], str(self.dir))
         self.assertEqual(tool[tool.index("--build-context") + 1], f"program={dest}")
@@ -305,9 +335,11 @@ class DockerTest(Case):
         for push in (True, False):
             self.calls.clear()
             self.build("tool", push=push)
-            program, tool = self.calls
+            program, *tools = self.calls
             self.assertNotIn("--attest", program)
-            self.assertEqual(tool[tool.index("--attest") + 1], f"type=sbom,generator={SCANNER}")
+            self.assertEqual(len(tools), 2 if push else 1)
+            for tool in tools:
+                self.assertEqual(tool[tool.index("--attest") + 1], f"type=sbom,generator={SCANNER}")
 
     def digests(self) -> Path:
         for name in ("shop-api", "shop-job", "shop-tool"):
@@ -394,6 +426,17 @@ class DockerTest(Case):
             self.tag(self.digests())
         self.assertEqual(self.waits, list(images.SIGNATURE_WAITS))
         self.assertEqual(self.moved(), ["shop-api:sha-0123456"])
+
+    def test_a_used_up_pull_limit_stops_it_before_anything_is_half_done(self) -> None:
+        for pulls, done in (([29], set()), ([200, 14], {"sha-0123456"})):
+            self.calls.clear()
+            self.pulls = list(pulls)
+            with self.subTest(pulls), self.assertRaisesRegex(images.Refused, "pull limit: so many, and"):
+                self.tag(self.digests())
+            self.assertEqual({t.rpartition(":")[2] for t in self.moved()}, done)
+        self.pulls = [30, 15]
+        self.tag(self.digests())
+        self.assertEqual(self.moved()[-1], "shop-tool:latest")
 
     def test_an_image_without_an_sbom_is_not_signed(self) -> None:
         for sboms in ({"linux/amd64": 3}, {"linux/amd64": 3, "linux/arm64": 0}, {}):

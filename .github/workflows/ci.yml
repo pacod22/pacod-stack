@@ -58,7 +58,8 @@ jobs:
           done
       - name: Third-party images are pinned, and alike everywhere
         run: make pins
-      # As in the quick start, on this machine only.
+      # As in the quick start, on this machine only. The runner's Compose is a 2.x, which refuses a
+      # service that two includes name; 5.x accepts it.
       - name: A new installation's configuration
         run: |
           cp stack.env.example stack.env

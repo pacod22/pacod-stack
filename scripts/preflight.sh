@@ -23,10 +23,10 @@ ok "Docker $(docker version --format '{{.Server.Version}}')"
 cv=$(docker compose version --short 2>/dev/null || echo 0)
 major=${cv%%.*}
 minor=$(echo "$cv" | cut -d. -f2)
-if [ "$major" -gt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -ge 24 ]; }; then
+if [ "$major" -gt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -ge 26 ]; }; then
 	ok "Docker Compose $cv"
 else
-	bad "Docker Compose $cv is too old: 2.24 or newer is needed (include, !reset, !override)"
+	bad "Docker Compose $cv is too old: 2.26 or newer is needed (include, !reset, !override)"
 fi
 
 mem=$(docker info --format '{{.MemTotal}}')

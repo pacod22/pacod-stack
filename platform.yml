@@ -175,6 +175,8 @@ services:
     # The public names also resolve inside pacod-net, to the edge: a container reaches the issuer
     # (and every other public address) the way a browser does.
     networks: !override
+      # The way of pacod-gw's load agent to the edge (its docker-compose.load.yml).
+      lb: {}
       pacod-net:
         aliases:
           - ${STACK_DOMAIN}
@@ -270,6 +272,9 @@ services:
 networks:
   pacod-net:
     external: true
+  # As pacod-gw's docker-compose.load.yml declares it: no route out.
+  lb:
+    internal: true
 
 volumes:
   pacod-postgres-data:

@@ -9,7 +9,7 @@
 #   make clean     stop and delete everything the stack made (data, state; IMAGES=1: images too;
 #                  the downloaded models only with MODELS=1)
 #
-# Needs Docker (with Compose 2.24 or newer) and make; everything else runs in containers.
+# Needs Docker (with Compose 2.26 or newer) and make; everything else runs in containers.
 #
 # A deployment (README: Deployments) keeps its configuration outside this checkout:
 #   make up STACK_DEPLOYMENT=/srv/acme/stack   (then remembered in .state/deployment)

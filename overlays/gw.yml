@@ -11,6 +11,10 @@
 # gw-mock) are the testing add-on (stack.env's STACK_ADDONS); scripts/render-env.sh turns their
 # profiles on, and empties the settings that name them (and the monitoring stack) while they are off.
 services:
+  # The edge is the stack's own (platform.yml). pacod-gw's load test file adds a network to it, and
+  # Compose before 5.0 refuses a service that two includes name: left out here, added there.
+  pacod-caddy: !reset null
+
   gw-preflight:
     environment:
       GW_DB_PASSWORD: ${GW_DB_PASSWORD}

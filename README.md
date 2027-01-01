@@ -23,7 +23,7 @@ administration and its websites.
 
 ## What you need
 
-- Docker with Compose 2.24 or newer, and make. Everything else (secret generation, the
+- Docker with Compose 2.26 or newer, and make. Everything else (secret generation, the
   bootstrap, the checks) runs in containers.
 - The eight products' repositories checked out next to this one, all nine at the same release
   ([Releases](#releases)):

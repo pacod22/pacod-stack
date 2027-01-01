@@ -666,6 +666,11 @@ lockfiles with them. Build all images without publishing them (`-f ref=developme
 stack from `development` with `make verify`, merge `development` into `main`, and wait for `main`'s checks. Only
 then tag all nine on `main` and publish from the tag (`-f ref=v0.6.0`).
 
+**CI** ([ci.yml](.github/workflows/ci.yml)) runs on every push to `main`, `development` or `ci/<anything>` and on
+every pull request: `make test`, `make lint`, and, with the eight products beside it (on `main` for `main`, else
+on `development`), `make pins` and a new installation's `make config`. It does not start the stack, so
+`make verify` stays a step on a machine of yours.
+
 ## Updating
 
 After moving all nine repositories to the new release (above), or pulling them all on `development`:

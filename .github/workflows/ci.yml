@@ -1,0 +1,67 @@
+name: CI
+
+# What a change must pass. The jobs call the Makefile's targets, so CI and a local run check the same
+# thing. Nothing is published here and no job holds a secret: publish-images.yml does that, by hand.
+#
+# The whole stack is not started: its images take longer to build than all the products' own CI, and
+# "make verify" needs all of it. That stays a step before a release (README, Releases).
+
+on:
+  push:
+    # ci/<anything> checks a branch without a pull request.
+    branches: [main, development, "ci/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # ---------------------------------------------------------------------------------------
+  scripts:
+    name: Scripts and workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make test
+      - run: make lint
+
+  # ---------------------------------------------------------------------------------------
+  products:
+    name: With the eight products (images pinned, configuration valid)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pacod-stack
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: pacod-stack
+      # compose.yml includes the products' own compose files. All nine are on one branch: main with
+      # main, and new work with new work.
+      - name: The products beside it
+        env:
+          BRANCH: ${{ (github.base_ref || github.ref_name) == 'main' && 'main' || 'development' }}
+        run: |
+          for product in pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-broker pacod-aggregator; do
+            git clone --quiet --depth 1 --branch "$BRANCH" "https://github.com/$GITHUB_REPOSITORY_OWNER/$product.git" "../$product"
+            echo "$product $BRANCH $(git -C "../$product" rev-parse --short HEAD)"
+          done
+      - name: Third-party images are pinned, and alike everywhere
+        run: make pins
+      # As in the quick start, on this machine only.
+      - name: A new installation's configuration
+        run: |
+          cp stack.env.example stack.env
+          printf '%s\n' STACK_DOMAIN=localhost STACK_TLS_CERT= STACK_TLS_KEY= STACK_HTTP_PORT=8800 STACK_BIND=127.0.0.1 >> stack.env
+          make init
+          make config

@@ -87,7 +87,7 @@ HF_CACHE_OLD := pacod-demo_pacod-hf-cache
 .PHONY: help up run start redeploy restart verify down stop clean remove build status ps logs urls bootstrap \
 	preflight network tools init render seed hosts config shots cms-space cms-seed cms-articles \
 	baseline first-baseline reset scheduler reset-image google prune migrate id-check test dc \
-	backup backup-test restore pins pins-update
+	backup backup-test restore pins pins-update lint
 
 help:
 	@echo "pacod full stack (configuration: stack.env)"
@@ -121,6 +121,7 @@ help:
 	@echo "  make shots     retake the home page's screenshots from the running stack"
 	@echo "  make id-check  pacod-id's checks of its configuration with other applications' clients (id-apps/)"
 	@echo "  make test      the scripts' own tests"
+	@echo "  make lint      are the workflows valid (.github/workflows/)?"
 	@echo "  make pins      are the third-party images of all ten checkouts pinned by digest?"
 	@echo "  make pins-update [ONLY=\"<name>...\"]   give their tags the digests they have now (README: Third-party images)"
 	@echo "  make migrate   once, on a checkout that ran as pacod-demo: its configuration, containers, volumes"
@@ -318,6 +319,12 @@ id-check: render
 test: tools
 	@docker run --rm --network none --user $$(id -u):$$(id -g) -v "$(CURDIR):/work" $(TOOLS) \
 		python3 -I -m unittest discover -s /work/scripts -p 'test_*.py'
+
+ACTIONLINT_IMAGE := rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
+# The workflows.
+lint:
+	docker run --rm -v "$(CURDIR):/repo:ro" -w /repo $(ACTIONLINT_IMAGE) -color
 
 # ---- third-party images -----------------------------------------------------------------------------
 # By digest everywhere, and the same one for a tag in all ten checkouts (scripts/pins.py): pins checks

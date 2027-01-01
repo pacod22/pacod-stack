@@ -40,9 +40,9 @@ permissions:
 
 env:
   PROJECT: ${{ inputs.project }}
-  # Where Buildx looks for a sign-in that it takes for every push and for nothing else. All reading
-  # goes by the runner's own sign-in, which GitHub puts on it and which has no pull limit. Ours has
-  # 200 pulls in 6 hours, and signing and tagging one image reads some 25 manifests.
+  # Where a build looks for a sign-in that it takes for every push and for nothing else. What only
+  # reads goes by the runner's own sign-in, which GitHub puts on it and which has no pull limit. Ours
+  # has 200 pulls an hour, and signing, checking and tagging one image reads some 25 manifests.
   PUSH_ONLY: /home/runner/.docker/buildx/config/registry-1.docker.io@push
 
 jobs:

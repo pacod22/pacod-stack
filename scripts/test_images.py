@@ -366,11 +366,13 @@ class DockerTest(Case):
             self.assertEqual(call[call.index("--certificate-identity") + 1], IDENTITY)
             self.assertEqual(call[call.index("--certificate-oidc-issuer") + 1], images.ISSUER)
 
-    def test_only_cosigns_push_goes_by_our_sign_in(self) -> None:
-        # Everything else reads, and would use up the pull limit. Buildx finds the sign-in by itself.
+    def test_only_what_pushes_goes_by_our_sign_in(self) -> None:
+        # The checks read a lot, and would use up its pull limit.
         self.tag(self.digests())
-        self.assertEqual(self.signed_in, [c for c in self.calls if c[:2] == ["cosign", "sign"]])
-        self.assertEqual(len(self.signed_in), 3)
+        pushes = [c for c in self.calls if c[:2] == ["cosign", "sign"] or c[2:4] == ["imagetools", "create"]]
+        self.assertEqual(self.signed_in, pushes)
+        self.assertEqual(len(pushes), 3 * 3)
+        self.assertGreater(len(self.calls), len(pushes))
 
     def test_a_signature_that_fails_moves_neither(self) -> None:
         self.unsigned = "shop-tool"  # the last: the others are signed by then

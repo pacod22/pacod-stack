@@ -13,7 +13,8 @@
 #   .state/env/bootstrap-id.env    what pacod-ap's bootstrap scripts read as deploy/secrets/id.env
 #   .state/env/providers.env       the provider keys, read by the gateway bootstrap only
 #   .state/compose.yml             compose.yml with the products that run (STACK_PRODUCTS),
-#                                  .state/products their names, .state/profiles compose's profiles
+#                                  .state/products their names, .state/profiles compose's profiles,
+#                                  .state/build-profiles those whose images are built
 #   .state/env/caddy.env           the edge's variables for a deployment's own sites
 #
 # With STACK_DEPLOYMENT (README: Deployments), the configuration is that directory's: its
@@ -1136,6 +1137,12 @@ fi
 if [ -n "$id_internal_url" ]; then profiles="$profiles,id-internal"; fi
 if [ -n "$gw_admin_url" ]; then profiles="$profiles,gw-admin"; fi
 printf '%s\n' "$profiles" > "$state/profiles"
+# The profiles whose images are built (scripts/build.sh, scripts/stale-images.sh): gw-broker's too
+# before the bootstrap turns it on, or the first make up would build it beside the running stack.
+if runs gw && runs broker; then
+	case ",$profiles," in *,broker,*) ;; *) profiles="$profiles,broker" ;; esac
+fi
+printf '%s\n' "$profiles" > "$state/build-profiles"
 
 # ---- the compose project: compose.yml without the products that do not run ---------------------
 # Its include blocks are apart by blank lines, and a block whose path list has overlays/<product>.yml

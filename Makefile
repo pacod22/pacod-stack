@@ -266,7 +266,9 @@ render: $(CONFIG)/stack.env
 # read them are recreated with the new values (compose recreates only those whose settings
 # changed). Then pacod-ap's admin API registers its agents (profiles) in the gateway and binds
 # pacod-ap's keys to them, and the tools phase registers ap-api's /mcp as the gateway's tool
-# server pacod-ap: both need the recreated services. Last, pacod-ap's starter agent is offered on
+# server pacod-ap: both need the recreated services. So does the prices phase, the gateway's sync of
+# model data after one that failed (the first one of a new stack, which has no token for the
+# aggregator yet). Last, pacod-ap's starter agent is offered on
 # pacod-broker as stack.env's AP_BROKER_OFFER says. Each step only for the products that run
 # (STACK_PRODUCTS): scripts/bootstrap.py and scripts/broker-offer.sh skip the others' steps.
 bootstrap: network tools render
@@ -285,6 +287,7 @@ bootstrap: network tools render
 	elif docker exec ap-admin-api python -c 'import admin_api.services.gateway_agent_sync' >/dev/null 2>&1; then \
 		docker exec ap-admin-api python -m admin_api.services.gateway_agent_sync once; \
 	else echo "bootstrap: the running pacod-ap registers no gateway agents (an older image); make build, then make bootstrap"; fi
+	@$(TOOLS_RUN) python3 -I /work/scripts/bootstrap.py prices
 	@$(TOOLS_RUN) python3 -I /work/scripts/bootstrap.py tools
 	@sh scripts/broker-offer.sh
 

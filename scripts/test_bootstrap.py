@@ -192,5 +192,45 @@ class PricesTest(unittest.TestCase):
                 self.assertEqual(self.b.prices.call_count, calls)
 
 
+class MockPrices(unittest.TestCase):
+    """The mock models' prices, pinned while pacod-aggregator does not run."""
+
+    def setUp(self) -> None:
+        self.b, self.gw = load()
+        self.gw.pin_price = mock.Mock()
+        self.job = {"enabled": True, "source": "pacod_aggregator"}
+        self.api = mock.Mock()
+        self.api.try_call.side_effect = lambda method, path: (200, self.job)
+        self.api.items.side_effect = {
+            "/providers": [{"id": "p1", "name": "mock-gemini"}, {"id": "p2", "name": "mock-openai"},
+                           {"id": "p3", "name": "gemini"}],
+            "/models": [{"id": "m1", "provider_id": "p1"}, {"id": "m2", "provider_id": "p2"},
+                        {"id": "m3", "provider_id": "p3"}],
+        }.get
+
+    def pin(self) -> list:
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.b.pin_mock_prices(self.api)
+        return [c.args[1:] for c in self.gw.pin_price.call_args_list]
+
+    def test_only_the_mock_models_a_list_would_price(self) -> None:
+        # mock-openai's are pinned in pacod-ap's configuration; gemini is a real provider.
+        self.assertEqual(self.pin(), [("m1", True)])
+
+    def test_a_sync_switched_off_confirms_nothing_either(self) -> None:
+        self.job = {"enabled": False, "source": "openrouter"}
+        self.assertEqual(self.pin(), [("m1", True)])
+
+    def test_another_source_keeps_the_prices(self) -> None:
+        self.job["source"] = "openrouter"
+        self.assertEqual(self.pin(), [])
+
+    def test_an_older_pacod_ap_has_no_pins(self) -> None:
+        del self.gw.pin_price
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.b.pin_mock_prices(self.api)
+        self.api.items.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

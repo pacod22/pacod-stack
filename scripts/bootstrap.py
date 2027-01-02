@@ -499,6 +499,25 @@ def model_data(api: gw.Api) -> None:
         say(f"model data: {provider['name']} takes {vendor}'s entries")
 
 
+def pin_mock_prices(api: gw.Api) -> None:
+    """Pins the prices of the mock providers' models while pacod-aggregator does not run: nothing
+    would ever confirm them, and the gateway's console would report each as last checked long ago.
+    Each bootstrap imports them without the pin again, so that a stack that adds the aggregator
+    takes its prices. Not where an administrator chose another source: that one confirms them. A
+    pacod-ap older than the pins has no step; with a real key there are no mock providers."""
+    if not hasattr(gw, "pin_price"):
+        return
+    status, job = api.try_call("GET", "/price-job")
+    if status == 200 and job.get("enabled") and job.get("source") != "pacod_aggregator":
+        return
+    mocks = {p["id"] for p in api.items("/providers") if p["name"] in MOCK_VENDORS}
+    models = [m for m in api.items("/models") if m.get("provider_id") in mocks]
+    for model in models:
+        gw.pin_price(api, model["id"], True)
+    if models:
+        say(f"model data: no pacod-aggregator; the prices of {len(models)} mock models are pinned")
+
+
 def bind_platform_role(session: IdSession, principal: str, role: str) -> None:
     """`role` at the platform for `principal`, kept when it is there; waits a moment for the
     role's product to push its catalogue, as a stack that has just started may not have."""
@@ -877,6 +896,8 @@ def main() -> None:
         aggregator()
     if api is not None and not PRODUCTION:
         model_data(api)
+        if not product_runs("agg"):
+            pin_mock_prices(api)
     say(f"done; credentials in .state/{OUT.name}")
 
 

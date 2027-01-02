@@ -447,6 +447,10 @@ mocks as private hosts).
 
 **Model data.** The aggregator reads the OpenRouter and LiteLLM lists from the internet. Three mock
 providers name a vendor, so the models with real names take their prices and properties from it.
+The demo's Anthropic and OpenAI models all call the mock's `claude-mock` and `gpt-mock`, which no
+list knows: pacod-ap's demo configuration pins their prices, so they never count as outdated.
+Without the aggregator (`STACK_PRODUCTS`) the bootstrap pins the other mock models' prices too, until
+it runs.
 Offline the catalogue stays empty, and `make verify` warns about that instead of failing.
 
 **The aggregator's model.** It reads the vendors' pages through the gateway. Its console's Settings

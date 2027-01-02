@@ -1,10 +1,16 @@
 # pacod-stack
 
+[![Release](https://img.shields.io/github/v/release/pacod22/pacod-stack?label=release)](https://github.com/pacod22/pacod-stack/releases/latest)
+
 The whole pacod stack on one machine: identity (pacod-id), the AI gateway (pacod-gw), the agent
 platform (pacod-ap), the CMS (pacod-cms), the knowledge base (pacod-kb), the gateway's
 benchmarks (pacod-benchmark), the discovery broker (pacod-broker) and model data from the vendors'
 own pages (pacod-aggregator), working together as one
 platform. One configuration file, one `make`.
+
+**Status:** the badge shows the current official release. The eight pacod products and pacod-stack are
+released together, under one version number. They are before version 1.0: settings and interfaces may still
+change between releases. New work goes on the branch `development` ([how releases work](#releases)).
 
 ```sh
 make up-hub    # start from the published images on Docker Hub, bootstrap; prints the addresses
@@ -699,12 +705,14 @@ pacod-gate, which the stack does not run, has versions of its own.
 **Making one.** Raise the version on `development` in every repository, in the order in which they vendor each
 other: pacod-id, then pacod-broker and pacod-aggregator, then pacod-gw and pacod-kb, then pacod-ap and
 pacod-benchmark; pacod-cms and this one at any time (here `HUB_VERSION` in the [Makefile](Makefile), with the
-release's notes in `docs/releases/`; until its images are published, `make up-hub` needs the last release's
+release's notes in `docs/releases/`, and the version and date on the home page, `home/index.html` and
+`home/llms.txt`; until its images are published, `make up-hub` needs the last release's
 number: `HUB_VERSION=0.6.0`). Each vendors the commits before it (`scripts/vendor-*.sh`), and the vendored
 files' names, which hold the version, change in `ui/package.json`, `pyproject.toml` and the
 lockfiles with them. Build all images without publishing them (`-f ref=development -f push=false`), run this
 stack from `development` with `make verify`, merge `development` into `main`, and wait for `main`'s checks. Only
-then tag all nine on `main` and publish from the tag (`-f ref=v0.6.0`).
+then tag all nine on `main` and publish from the tag (`-f ref=v0.6.0`). Once the GitHub releases are out, bring
+the section Status of the [pacod22 profile](https://github.com/pacod22/pacod22) up to date.
 
 **CI** ([ci.yml](.github/workflows/ci.yml)) runs on every push to `main`, `development` or `ci/<anything>` and on
 every pull request: `make test`, `make lint`, and, with the eight products beside it (on `main` for `main`, else

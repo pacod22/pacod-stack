@@ -220,6 +220,14 @@ class NamesTest(unittest.TestCase):
         version = re.search(r"^HUB_VERSION \?= (\S+)$", (HOME / "Makefile").read_text(), re.M)[1]
         self.assertTrue((HOME / "docs" / "releases" / f"{version}.md").is_file(), f"HUB_VERSION {version}: no release notes")
 
+    def test_the_home_page_names_the_release(self) -> None:
+        version = re.search(r"^HUB_VERSION \?= (\S+)$", (HOME / "Makefile").read_text(), re.M)[1]
+        for page in ("index.html", "llms.txt"):
+            with self.subTest(page):
+                text = (HOME / "home" / page).read_text()
+                self.assertEqual(set(re.findall(r"Official release (\d[\w.-]*)", text)), {version})
+                self.assertEqual(set(re.findall(r"pacod-stack/releases/tag/v([\w.-]+)", text)), {version})
+
 
 if __name__ == "__main__":
     unittest.main()

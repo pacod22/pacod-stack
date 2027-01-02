@@ -182,6 +182,17 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 	}
 	.jump a:hover { border-color: var(--muted); }
 
+	/* The status: the official release, its images, and what may still change. */
+	.status { margin-top: 28px; }
+	.status dl {
+		display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 28px; margin: 0; padding: 20px 24px;
+		background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+	}
+	.status dt { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+	.status dd { margin: 0; font-size: 14px; color: var(--muted); }
+	.status dd a { color: var(--soft); }
+	@media (max-width: 860px) { .status dl { grid-template-columns: minmax(0, 1fr); } }
+
 	/* Products */
 	h2 { font-size: 26px; margin: 0 0 6px; letter-spacing: -.2px; }
 	.section { padding: 48px 0 8px; }
@@ -441,6 +452,27 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 		{{if contains ",bench," $on}}<a href="#pacod-benchmark"><span class="badge">BM</span>pacod-benchmark</a>{{end}}
 		{{if contains ",broker," $on}}<a href="#pacod-broker"><span class="badge">BR</span>pacod-broker</a>{{end}}
 		{{if contains ",agg," $on}}<a href="#pacod-aggregator"><span class="badge">AG</span>pacod-aggregator</a>{{end}}
+	</div>
+
+	{{- /* The official release: HUB_VERSION in the Makefile (a test compares the two). Not what this stack
+		runs: it may be built from newer checkouts. */}}
+	<div class="wrap status" id="status">
+		<dl>
+			<div>
+				<dt>Official release 0.6.0</dt>
+				<dd>Published on 1 January 2027, with one version number for all eight products and pacod-stack.
+					<a href="https://github.com/pacod22/pacod-stack/releases/tag/v0.6.0">Release notes</a></dd>
+			</div>
+			<div>
+				<dt>Signed images</dt>
+				<dd>All eight products have images on <a href="https://hub.docker.com/u/pacod22">Docker Hub</a>, for amd64 and arm64.</dd>
+			</div>
+			<div>
+				<dt>Before version 1.0</dt>
+				<dd>Settings and interfaces may still change between releases. Work for the next one is on the branch
+					<code>development</code>.</dd>
+			</div>
+		</dl>
 	</div>
 
 	{{if $flagships}}<section class="section" id="products">
@@ -724,7 +756,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 				</a>{{end}}
 				<a class="tile" href="https://github.com/pacod22/pacod-stack">
 					<strong>pacod-stack</strong>
-					<span>This setup: one configuration file, one <code style="display:inline;margin:0">make</code>. Every product has the same version number, and signed images on Docker Hub.</span>
+					<span>This setup: one configuration file, one <code style="display:inline;margin:0">make</code>.</span>
 					<code>github.com/pacod22/pacod-stack</code>
 				</a>
 			</div>

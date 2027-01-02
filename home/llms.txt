@@ -41,4 +41,5 @@ Every person signs in through pacod-id; every model call goes through pacod-gw, 
 - [pacod on www.pacod.io](https://www.pacod.io): the overview of every project.
 - [pacod22 on GitHub](https://github.com/pacod22): the repositories (pacod-gw, pacod-cms, pacod-ap, pacod-id, pacod-kb, pacod-benchmark, pacod-broker, pacod-aggregator).
 - [pacod-stack](https://github.com/pacod22/pacod-stack): how this demo is put together and run.
-- [Releases](https://github.com/pacod22/pacod-stack/releases): one version number for every project, with signed images on [Docker Hub](https://hub.docker.com/u/pacod22) for amd64 and arm64.
+- [Official release 0.6.0](https://github.com/pacod22/pacod-stack/releases/tag/v0.6.0), published on 1 January 2027: one version number for all eight products and pacod-stack, with signed images on [Docker Hub](https://hub.docker.com/u/pacod22) for amd64 and arm64. It is before version 1.0: settings and interfaces may still change between releases. This demo may run newer code than the release.
+- [All releases](https://github.com/pacod22/pacod-stack/releases); work for the next one is on the branch development of each repository.

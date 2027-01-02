@@ -306,7 +306,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 			<a class="wide" href="#foundation">Identity &amp; KB</a>
 			<a href="#platform">Platform</a>
 			<a class="wide" href="#how">How it fits</a>
-			<a class="wide" href="https://ai.pacod.io">ai.pacod.io</a>
+			<a class="wide" href="https://www.pacod.io">www.pacod.io</a>
 			<a class="gh" href="https://github.com/pacod22">GitHub</a>
 		</nav>
 		<button class="theme" id="theme" type="button" hidden>
@@ -409,10 +409,10 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 			{{- end}}
 		</div>
 		<figure class="hero">
-			<a href="https://ai.pacod.io"><img class="hero-img" src="pacod-hero.svg" width="1280" height="640"
+			<a href="https://www.pacod.io"><img class="hero-img" src="pacod-hero.svg" width="1280" height="640"
 			alt="People and services sign in once through pacod-id, use AI products built on pacod-ap, pacod-cms and pacod-kb, and every model call goes through pacod-gw to any LLM provider"></a>
-			<figcaption><strong>pacod22</strong>, the organisation's profile: the overview of all five projects, at
-				<a href="https://ai.pacod.io">ai.pacod.io</a> and <a href="https://github.com/pacod22">github.com/pacod22</a>.</figcaption>
+			<figcaption><strong>pacod22</strong>, the organisation's profile: the overview of every project, at
+				<a href="https://www.pacod.io">www.pacod.io</a> and <a href="https://github.com/pacod22">github.com/pacod22</a>.</figcaption>
 		</figure>
 	</div>
 
@@ -463,7 +463,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 						</div>
 						<div class="ext">OpenAI-compatible API: <code>{{$s}}://gw.{{$d}}{{$p}}/v1</code> (with a gateway key)</div>
 						<div class="ext">MCP: <code>{{$s}}://gw.{{$d}}{{$p}}/mcp</code> (with a key its tool bundles grant)</div>
-						<div class="ext"><a href="https://ai.pacod.io/projects/pacod-gw">Project page</a> · <a href="https://github.com/pacod22/pacod-gw">Repository</a></div>
+						<div class="ext"><a href="https://www.pacod.io/p/pacod-gw">Project page</a> · <a href="https://github.com/pacod22/pacod-gw">Repository</a></div>
 					</div>
 				</div>
 				<div class="shots">
@@ -475,10 +475,10 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 				<ul class="perks">
 					<li><strong>Performance</strong><span>Rust on Tokio and hyper. Responses stream straight through, configuration is an in-memory snapshot read with one atomic load, and keys are checked without touching a database. Proxy mode relays content untouched. A call at temperature 0 that repeats is answered from a response cache in Valkey, shared by every instance, without asking the provider.</span></li>
 					<li><strong>Scalability</strong><span>Several instances share one database, and a change reaches all of them within about a second. Limits are counted in memory and usage events are spooled to disk before they reach ClickHouse. It runs as one container without a database (lite), or at scale with a Helm chart.</span></li>
-					<li><strong>Flexibility</strong><span>OpenAI (chat and Responses), Anthropic (in full) and Gemini dialects, translated in every direction. Beyond chat: embeddings, speech, images, transcription, rerank, Realtime sessions, and files and batches. Providers include OpenAI, Anthropic, Gemini and Vertex AI, DeepSeek, GLM, Kimi, Groq, Cohere, Jina, Voyage and Ollama. Proxy mode forwards content byte for byte, WebSockets included, and managed mode adds templates.</span></li>
+					<li><strong>Flexibility</strong><span>OpenAI (chat and Responses), Anthropic (in full) and Gemini dialects, translated in every direction. Beyond chat: embeddings, speech, images, transcription, rerank, Realtime sessions, and files and batches. Providers include OpenAI, Azure OpenAI, Anthropic, Gemini and Vertex AI, DeepSeek, GLM, Kimi, xAI, Groq, Cohere, Jina, Voyage and Ollama. Proxy mode forwards content byte for byte, WebSockets included, and managed mode adds templates.</span></li>
 					<li><strong>Smart routing</strong><span>Model pools with priority, weighted, round-robin, least-busy, lowest-latency or cheapest routing. Calls fail over before the first byte, circuit breakers isolate failing models, and session affinity keeps prompt caches warm.</span></li>
 					<li><strong>Advanced monitoring</strong><span>The delay the gateway adds is measured and stored for every call. Usage, tokens and cost go to ClickHouse, with Prometheus metrics, Grafana dashboards and alerts, and an audit mode that keeps complete requests and responses.</span></li>
-					<li><strong>Tools and agents</strong><span>MCP servers an organisation registers are probed, and each tool's definition is approved and pinned: a server that changes a description later has it held until it is approved again. A key's bundles decide which tools it sees on one governed <code>/mcp</code>, in the 2026-07-28 and 2025 revisions of MCP. Every tool call is recorded, and limits count tool calls. Agents are registered too, each with its own models, tools, limits and a kill switch. Remote A2A agents are reached through the gateway with their tasks kept apart per workspace. These are in the full gateway; lite serves models only.</span></li>
+					<li><strong>Tools and agents</strong><span>MCP servers an organisation registers are probed, and each tool's definition is approved and pinned: a server that changes a description later has it held until it is approved again. A key's bundles decide which tools it sees on one governed <code>/mcp</code>, in the 2026-07-28 and 2025 revisions of MCP. Every tool call is recorded, limits count tool calls, and a call can carry the person it is made for, so that a tool server can answer for that person. Agents are registered too, each with its own models, tools, limits and a kill switch. Remote A2A agents are reached through the gateway with their tasks kept apart per workspace. These are in the full gateway; lite serves models only.</span></li>
 					<li><strong>Usability</strong><span>One console for models, templates, keys, versioned prices, quotas and reports, down to what the response cache saved. Changes take effect live, without a restart. A built-in tester runs test cases and load tests against the gateway.</span></li>
 				</ul>
 			</article>{{end}}
@@ -500,7 +500,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 							<a class="btn" href="{{$s}}://{{$minimal}}{{$p}}/">Demo Notes</a>
 							<a class="btn" href="{{$s}}://{{$space}}{{$p}}/">Starward</a>
 						</div>
-						<div class="ext"><a href="https://ai.pacod.io/projects/pacod-cms">Project page</a> · <a href="https://github.com/pacod22/pacod-cms">Repository</a></div>
+						<div class="ext"><a href="https://www.pacod.io/p/pacod-cms">Project page</a> · <a href="https://github.com/pacod22/pacod-cms">Repository</a></div>
 					</div>
 				</div>
 				<div>
@@ -547,7 +547,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 							<a class="btn" href="{{$s}}://app.{{$d}}{{$p}}/">Website</a>
 							<a class="btn" href="{{$s}}://app.{{$d}}{{$p}}/chat">Chat</a>
 						</div>
-						<div class="ext"><a href="https://ai.pacod.io/projects/pacod-ap">Project page</a> · <a href="https://github.com/pacod22/pacod-ap">Repository</a></div>
+						<div class="ext"><a href="https://www.pacod.io/p/pacod-ap">Project page</a> · <a href="https://github.com/pacod22/pacod-ap">Repository</a></div>
 					</div>
 				</div>
 				<div class="shots two">
@@ -575,7 +575,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 	<section class="section" id="foundation">
 		<div class="wrap">
 			<h2>Also in the stack</h2>
-			<p class="sub">pacod-id signs everyone in to every product. pacod-kb, a RAG knowledge base, pacod-benchmark, the gateway's benchmarks, and pacod-broker, a discovery broker with reputation, run beside them.</p>
+			<p class="sub">pacod-id signs everyone in to every product. Beside it run pacod-kb, a knowledge base for people and AI agents; pacod-benchmark, which measures the gateway; pacod-broker, which finds what can be called; and pacod-aggregator, which reads models and prices from the vendors' own pages.</p>
 			<div class="duo">
 				<!-- pacod-id -->
 				<article class="product id compact" id="pacod-id">
@@ -590,7 +590,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 								<a class="btn" href="{{$s}}://id.{{$d}}{{$p}}/account">Your account</a>
 								<a class="btn" href="{{$s}}://id.{{$d}}{{$p}}/.well-known/openid-configuration">OIDC discovery</a>
 							</div>
-							<div class="ext"><a href="https://ai.pacod.io/projects/pacod-id">Project page</a> · <a href="https://github.com/pacod22/pacod-id">Repository</a></div>
+							<div class="ext"><a href="https://www.pacod.io/p/pacod-id">Project page</a> · <a href="https://github.com/pacod22/pacod-id">Repository</a></div>
 						</div>
 					</div>
 					<div class="shots">
@@ -606,14 +606,15 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 					<div>
 						<div class="head"><span class="badge">KB</span><h3>pacod-kb</h3></div>
 						<div class="role">RAG knowledge base</div>
-						<p>Ingests files and web pages, converts them to canonical Markdown and indexes them for hybrid semantic and keyword search. It keeps every version and hands models chunks with stable metadata. CPU only, with built-in prompt-injection defence.</p>
-						<ul class="stack"><li>FastAPI</li><li>Qdrant</li><li>BGE-M3</li><li>BM25</li><li>HTMX</li></ul>
+						<p>Ingests files and web pages, converts them to canonical Markdown and indexes them for hybrid semantic and keyword search. CPU only, with built-in prompt-injection defence.</p>
+						<p>Beside the shared projects, organisations, workspaces and people have spaces of their own, for documents and for entries such as suppliers or meetings. AI agents read what a space publishes, through read-only MCP tools.</p>
+						<ul class="stack"><li>FastAPI</li><li>Qdrant</li><li>BGE-M3</li><li>BM25</li><li>PostgreSQL</li><li>SvelteKit</li><li>MCP</li></ul>
 						<div class="links">
 							<div class="btns">
 								<a class="btn primary" href="{{$s}}://kb.{{$d}}{{$p}}/kb">Knowledge base <span class="host">/kb</span></a>
 								<a class="btn" href="{{$s}}://kb.{{$d}}{{$p}}/kb/users">Members</a>
 							</div>
-							<div class="ext"><a href="https://ai.pacod.io/projects/pacod-kb">Project page</a> · <a href="https://github.com/pacod22/pacod-kb">Repository</a></div>
+							<div class="ext"><a href="https://www.pacod.io/p/pacod-kb">Project page</a> · <a href="https://github.com/pacod22/pacod-kb">Repository</a></div>
 						</div>
 					</div>
 					<div class="shots">
@@ -630,7 +631,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 				<div>
 					<div class="head"><span class="badge">BM</span><h3>pacod-benchmark</h3></div>
 					<div class="role">Gateway benchmarks</div>
-					<p>Measures pacod-gw in managed and proxy mode, pacod-gw-lite and other gateways, over a matrix of settings: response cache, audit, streaming, translation and load. Every run gets an organisation of its own, removed afterwards, and a direct call to the mock as its baseline, so the gateway's own overhead shows. Reports are published to the gateway console.</p>
+					<p>Measures pacod-gw in managed and proxy mode, pacod-gw-lite and other gateways, over a matrix of settings: response cache, audit, streaming, translation, tool and agent calls, and load. Every run gets an organisation of its own, removed afterwards, and a direct call to the mock as its baseline, so the gateway's own overhead shows. Reports are published to the gateway console.</p>
 					<p>Here its load agent runs on the same machine as the gateway: the figures show how the gateway behaves, not its capacity.</p>
 					<ul class="stack"><li>Rust</li><li>axum</li><li>PostgreSQL</li><li>SvelteKit</li><li>Chart.js</li></ul>
 					<div class="links">
@@ -639,6 +640,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 							<a class="btn" href="{{$s}}://bench.{{$d}}{{$p}}/suites">Suites</a>
 							<a class="btn" href="{{$s}}://console.{{$d}}{{$p}}/platform/testing/benchmarks">Reports in the console</a>
 						</div>
+						<div class="ext"><a href="https://www.pacod.io/p/pacod-benchmark">Project page</a> · <a href="https://github.com/pacod22/pacod-benchmark">Repository</a></div>
 					</div>
 				</div>
 				<div class="shots">
@@ -654,8 +656,8 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 				<div>
 					<div class="head"><span class="badge">BR</span><h3>pacod-broker</h3></div>
 					<div class="role">Discovery &amp; reputation</div>
-					<p>A catalogue of what can be called: models, MCP servers, agents and compute, each with its prices and availability over time and a reputation for its provider. Providers announce under leases, so what stops renewing disappears by itself; consumers search in under a millisecond.</p>
-					<p>Here pacod-gw offers its templates and models on the broker, takes models the broker lists at its providers as discovery proposals, and confirms how calls with a broker ticket went.</p>
+					<p>A catalogue of what can be called: models, MCP servers, agents, tools and compute, each with its prices and availability over time and a reputation for its provider. Providers announce under leases, so what stops renewing disappears by itself. Consumers earn a reputation too.</p>
+					<p>Here pacod-gw offers its templates and models on the broker, takes models the broker lists at its providers as discovery proposals, and confirms how calls with a broker ticket went. pacod-ap can offer its agents there, pacod-cms its websites and pacod-kb what it publishes.</p>
 					<ul class="stack"><li>Rust</li><li>axum</li><li>pacod-id</li><li>SvelteKit</li><li>MCP</li></ul>
 					<div class="links">
 						<div class="btns">
@@ -663,7 +665,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 							<a class="btn" href="{{$s}}://broker-api.{{$d}}{{$p}}/v1/schema">API schema</a>
 							<a class="btn" href="{{$s}}://console.{{$d}}{{$p}}/platform/broker">In the gateway console</a>
 						</div>
-						<div class="ext"><a href="https://github.com/pacod22/pacod-broker">Repository</a></div>
+						<div class="ext"><a href="https://www.pacod.io/p/pacod-broker">Project page</a> · <a href="https://github.com/pacod22/pacod-broker">Repository</a></div>
 					</div>
 				</div>
 				<div class="shots">
@@ -679,9 +681,9 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 				<div>
 					<div class="head"><span class="badge">AG</span><h3>pacod-aggregator</h3></div>
 					<div class="role">Model data</div>
-					<p>Which LLM models a vendor offers, what they can do, which parameters they take and what they cost, read from the vendors' own pages in a headless browser and published as one catalogue. A weekly scan proposes the pages to read; an administrator confirms them.</p>
+					<p>Which LLM models a vendor offers, what they can do, which parameters they take and what they cost, read every day from the vendors' own pages in a headless browser and published as one catalogue. A weekly scan proposes the pages to read; an administrator confirms them.</p>
 					<p>Here pacod-gw takes its model data from it once a day. It can take the same from OpenRouter, LiteLLM or a file instead.</p>
-					<ul class="stack"><li>Rust</li><li>axum</li><li>Chromium</li><li>pacod-id</li><li>SvelteKit</li></ul>
+					<ul class="stack"><li>Rust</li><li>axum</li><li>PostgreSQL</li><li>Chromium</li><li>pacod-id</li><li>SvelteKit</li></ul>
 					<div class="links">
 						<div class="btns">
 							<a class="btn primary" href="{{$s}}://agg.{{$d}}{{$p}}/">Console</a>
@@ -722,7 +724,7 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 				</a>{{end}}
 				<a class="tile" href="https://github.com/pacod22/pacod-stack">
 					<strong>pacod-stack</strong>
-					<span>This setup: one configuration file, one <code style="display:inline;margin:0">make</code>.</span>
+					<span>This setup: one configuration file, one <code style="display:inline;margin:0">make</code>. Every product has the same version number, and signed images on Docker Hub.</span>
 					<code>github.com/pacod22/pacod-stack</code>
 				</a>
 			</div>
@@ -733,8 +735,8 @@ gtag('js',new Date());gtag('config','{{$gtag}}');</script>
 		<div class="wrap">
 			<h2>How they fit together</h2>
 			<p class="sub">Every person signs in through pacod-id; every model call goes through pacod-gw. The products on top never hold a provider's key.</p>
-			<img class="arch" src="pacod-architecture.svg" width="1280" height="740" loading="lazy"
-				alt="Architecture: people and services sign in through pacod-id, which provides identity and roles to pacod-ap, pacod-cms and pacod-kb; every LLM call from these products goes through pacod-gw to the LLM providers">
+			<img class="arch" src="pacod-architecture.svg" width="1280" height="900" loading="lazy"
+				alt="Architecture: people and services sign in through pacod-id, which provides identity and roles to pacod-ap, pacod-cms and pacod-kb; every LLM call from these products goes through pacod-gw to the LLM providers. Below, pacod-benchmark measures the gateway, pacod-broker is where the gateway and the products offer and discover what can be called, and pacod-aggregator gives the gateway its model data">
 			<pre class="cmds" style="margin-top:28px"><span class="c"># in pacod-stack/</span>
 make urls      <span class="c"># the addresses and the admin's password</span>
 make verify    <span class="c"># check that everything works together</span>
@@ -748,7 +750,7 @@ make down      <span class="c"># stop; the data stays</span></pre>
 <footer>
 	<div class="wrap">
 		<span>pacod · open source under Apache-2.0</span>
-		<a href="https://ai.pacod.io">ai.pacod.io</a>
+		<a href="https://www.pacod.io">www.pacod.io</a>
 		<a href="https://github.com/pacod22">github.com/pacod22</a>
 	</div>
 </footer>

@@ -139,5 +139,5 @@
   <!-- footer -->
   <line x1="64" y1="588" x2="1216" y2="588" stroke="#232733"/>
   <text x="64" y="616" class="foot">Open source · Apache-2.0 · Self-hosted · Docker Compose &amp; Helm</text>
-  <text x="1216" y="616" class="foot" text-anchor="end" style="fill:#c9cfdb;font-weight:600">ai.pacod.io</text>
+  <text x="1216" y="616" class="foot" text-anchor="end" style="fill:#c9cfdb;font-weight:600">www.pacod.io</text>
 </svg>

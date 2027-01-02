@@ -10,7 +10,7 @@
 {{- $addons := printf ",%s," (env "STACK_ADDONS" | default "monitoring,testing,mail-sink") -}}
 # pacod demo
 
-> pacod, open source: a high-performance AI gateway (pacod-gw), an AI-assisted CMS (pacod-cms) and an easy agent builder (pacod-ap), working as one platform with one sign-in (pacod-id), beside a RAG knowledge base (pacod-kb), the gateway's benchmarks (pacod-benchmark) and a discovery broker (pacod-broker). This demo runs {{if eq $products $all}}all of them{{else}}those listed below{{end}} together on one machine.
+> pacod, open source: a high-performance AI gateway (pacod-gw), an AI-assisted CMS (pacod-cms) and an easy agent builder (pacod-ap), working as one platform with one sign-in (pacod-id), beside a knowledge base for people and AI agents (pacod-kb), the gateway's benchmarks (pacod-benchmark), a discovery broker (pacod-broker) and model data read from the vendors' own pages (pacod-aggregator). This demo runs {{if eq $products $all}}all of them{{else}}those listed below{{end}} together on one machine.
 
 Every person signs in through pacod-id; every model call goes through pacod-gw, so the products on top never hold a provider's key. Each product is a complete product with its own repository; here they share one network, one database server and one sign-in.{{if $reset}} The demo is reset every night at {{env "STACK_RESET_TIME"}} {{env "STACK_RESET_TIMEZONE"}}: every change made to it is undone.{{end}}
 
@@ -25,9 +25,9 @@ Every person signs in through pacod-id; every model call goes through pacod-gw, 
 {{end}}{{if contains ",cms," $on}}- [Starward]({{$s}}://{{$space}}{{$p}}/): an image-led space-travel magazine for an invented star system, on the magazine template set, with NASA photographs and animated HTML5 advertising.
 {{end}}{{if contains ",ap," $on}}- [pacod-ap, the agent platform]({{$s}}://app.{{$d}}{{$p}}/): build AI agents with full control over their knowledge, models, tools and directives, a visual editor, versioned releases and a review loop. The demo runs the "starter" agent, a small fictional help desk; its [chat]({{$s}}://app.{{$d}}{{$p}}/chat) and [admin console]({{$s}}://app.{{$d}}{{$p}}/dashboard).
 {{end}}- [pacod-id, identity administration]({{$s}}://id.{{$d}}{{$p}}/admin): one sign-in for people and machines; an OpenID Connect provider with accounts, organisations and role bindings ([discovery]({{$s}}://id.{{$d}}{{$p}}/.well-known/openid-configuration)).
-{{if contains ",kb," $on}}- [pacod-kb, the knowledge base]({{$s}}://kb.{{$d}}{{$p}}/kb): ingests files and web pages, converts them to Markdown and indexes them for hybrid semantic and keyword search.
-{{end}}{{if contains ",bench," $on}}- [pacod-benchmark]({{$s}}://bench.{{$d}}{{$p}}/): measures pacod-gw and other gateways over a matrix of settings; reports are published to the gateway console.
-{{end}}{{if contains ",broker," $on}}- [pacod-broker]({{$s}}://broker.{{$d}}{{$p}}/): a catalogue of models, MCP servers, agents and compute with prices, availability and reputation; its public API is at {{$s}}://broker-api.{{$d}}{{$p}}/v1 (POST /v1/discover, and MCP at /mcp).
+{{if contains ",kb," $on}}- [pacod-kb, the knowledge base]({{$s}}://kb.{{$d}}{{$p}}/kb): ingests files and web pages, converts them to Markdown and indexes them for hybrid semantic and keyword search. Organisations, workspaces and people have spaces of their own, for documents and entries; AI agents read what a space publishes through read-only MCP tools.
+{{end}}{{if contains ",bench," $on}}- [pacod-benchmark]({{$s}}://bench.{{$d}}{{$p}}/): measures pacod-gw and other gateways over a matrix of settings, tool and agent calls included; reports are published to the gateway console.
+{{end}}{{if contains ",broker," $on}}- [pacod-broker]({{$s}}://broker.{{$d}}{{$p}}/): a catalogue of models, MCP servers, agents, tools and compute with prices, availability and reputation; its public API is at {{$s}}://broker-api.{{$d}}{{$p}}/v1 (POST /v1/discover, and MCP at /mcp).
 {{end}}{{if contains ",agg," $on}}- [pacod-aggregator]({{$s}}://agg.{{$d}}{{$p}}/): which LLM models each vendor offers, what they can do, which parameters they take and what they cost, read from the vendors' own pages; pacod-gw takes it once a day.
 {{end}}{{if or (contains ",monitoring," $addons) (contains ",mail-sink," $addons)}}
 ## Platform
@@ -38,6 +38,7 @@ Every person signs in through pacod-id; every model call goes through pacod-gw, 
 {{end}}{{end}}
 ## Optional
 
-- [pacod on ai.pacod.io](https://ai.pacod.io): the overview of every project.
-- [pacod22 on GitHub](https://github.com/pacod22): the repositories (pacod-gw, pacod-cms, pacod-ap, pacod-id, pacod-kb, pacod-benchmark, pacod-broker).
+- [pacod on www.pacod.io](https://www.pacod.io): the overview of every project.
+- [pacod22 on GitHub](https://github.com/pacod22): the repositories (pacod-gw, pacod-cms, pacod-ap, pacod-id, pacod-kb, pacod-benchmark, pacod-broker, pacod-aggregator).
 - [pacod-stack](https://github.com/pacod22/pacod-stack): how this demo is put together and run.
+- [Releases](https://github.com/pacod22/pacod-stack/releases): one version number for every project, with signed images on [Docker Hub](https://hub.docker.com/u/pacod22) for amd64 and arm64.

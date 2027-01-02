@@ -1,0 +1,15 @@
+# pacod-aggregator's published images instead of builds (make up-hub): scripts/render-env.sh adds this file after
+# overlays/agg.yml while .state/images-from says hub. The names are publish/images.json's (make test).
+services:
+  pacod-aggregator:
+    image: pacod22/pacod-agg:${STACK_HUB_VERSION}
+    build: !reset null
+  agg-scraper:
+    image: pacod22/pacod-agg-scraper:${STACK_HUB_VERSION}
+    build: !reset null
+  agg-browser:
+    image: pacod22/pacod-agg-browser:${STACK_HUB_VERSION}
+    build: !reset null
+  agg-console:
+    image: pacod22/pacod-agg-console:${STACK_HUB_VERSION}
+    build: !reset null

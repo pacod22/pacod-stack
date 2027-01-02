@@ -1,0 +1,9 @@
+# pacod-benchmark's published images instead of builds (make up-hub): scripts/render-env.sh adds this file after
+# overlays/bench.yml while .state/images-from says hub. The names are publish/images.json's (make test).
+services:
+  bench-api:
+    image: pacod22/pacod-bench:${STACK_HUB_VERSION}
+    build: !reset null
+  bench-ui:
+    image: pacod22/pacod-bench-ui:${STACK_HUB_VERSION}
+    build: !reset null

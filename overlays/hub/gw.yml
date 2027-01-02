@@ -1,0 +1,28 @@
+# pacod-gw's published images instead of builds (make up-hub): scripts/render-env.sh adds this file after
+# overlays/gw.yml while .state/images-from says hub. The names are publish/images.json's (make test).
+services:
+  pacod-gw:
+    image: pacod22/pacod-gw-core:${STACK_HUB_VERSION}
+    build: !reset null
+  gw-analytics:
+    image: pacod22/pacod-gw-analytics:${STACK_HUB_VERSION}
+    build: !reset null
+  gw-broker:
+    image: pacod22/pacod-gw-broker:${STACK_HUB_VERSION}
+    build: !reset null
+  gw-console:
+    image: pacod22/pacod-gw-ui:${STACK_HUB_VERSION}
+    build: !reset null
+  gw-tester:
+    image: pacod22/pacod-gw-tester:${STACK_HUB_VERSION}
+    build: !reset null
+  gw-mock:
+    image: pacod22/pacod-gw-mock:${STACK_HUB_VERSION}
+    build: !reset null
+  gw-load-agent:
+    image: pacod22/pacod-gw-load-agent:${STACK_HUB_VERSION}
+    build: !reset null
+  # overlays/gw.yml has it never pulled, as gw-mock builds its image there; here it is a published one.
+  gw-load-mock:
+    image: pacod22/pacod-gw-mock:${STACK_HUB_VERSION}
+    pull_policy: missing

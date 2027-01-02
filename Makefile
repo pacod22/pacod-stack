@@ -1,7 +1,10 @@
 # The pacod full stack on one machine. Edit stack.env (and stack.local.env for the password and
 # provider keys, never committed), then:
 #
-#   make up        build what is missing, start everything, bootstrap, print the addresses
+#   make up-hub    start everything from the published images on Docker Hub: no product is built
+#   make up-build  build every image from the checkouts, then start everything
+#   make up        start everything with the images of the last of these two (a new stack: build
+#                  what is missing), bootstrap, print the addresses
 #   make verify    check that the stack works as one platform
 #   make reset     undo every change: back to the baseline (also every night, STACK_RESET_TIME)
 #   make down      stop; the data stays
@@ -44,11 +47,14 @@ SHOTS := pacod-stack-shots:dev
 RESET := pacod-stack-reset:dev
 # The compose project: the eight repositories' own compose files plus the shared layer, for the
 # products stack.env's STACK_PRODUCTS runs: .state/compose.yml, which scripts/render-env.sh makes
-# from compose.yml without the others. COMPOSE_ALL: every product's (make clean).
+# from compose.yml without the others. COMPOSE_ALL: every product's (make down, make clean).
 COMPOSE_WITH = COMPOSE_PROFILES=$$(cat .state/profiles 2>/dev/null || echo ui) docker compose \
 	--project-directory . -f
 COMPOSE = $(COMPOSE_WITH) $$(test -f .state/compose.yml && echo .state/compose.yml || echo compose.yml)
-COMPOSE_ALL = $(COMPOSE_WITH) compose.yml
+COMPOSE_ALL = $(COMPOSE_WITH) $$(test -f .state/compose.all.yml && echo .state/compose.all.yml || echo compose.yml)
+# The release whose published images make up-hub runs: the last one on Docker Hub that these
+# checkouts go with (README: Releases). Another one: make up-hub HUB_VERSION=<version>.
+HUB_VERSION ?= 0.6.0
 # Whether a product runs, by its overlay's name (render-env.sh's .state/products; without it
 # every product does): `if $(call runs,ap); then ...`.
 runs = { [ ! -f .state/products ] || grep -qw $(1) .state/products; }
@@ -84,7 +90,8 @@ ID_CHECK = if ls -d id-apps/*/ >/dev/null 2>&1 || [ -f "$(CONFIG)/pacod-id.toml"
 HF_CACHE := pacod-hf-cache
 HF_CACHE_OLD := pacod-demo_pacod-hf-cache
 
-.PHONY: help up run start redeploy restart verify down stop clean remove build status ps logs urls bootstrap \
+.PHONY: help up up-hub up-build bring-up run start redeploy restart verify down stop clean remove build \
+	status ps logs urls bootstrap \
 	preflight network tools init render seed hosts config shots cms-space cms-seed cms-articles \
 	baseline first-baseline reset scheduler reset-image google prune migrate id-check test dc \
 	backup backup-test restore pins pins-update lint
@@ -92,7 +99,10 @@ HF_CACHE_OLD := pacod-demo_pacod-hf-cache
 help:
 	@echo "pacod full stack (configuration: stack.env)"
 	@echo ""
-	@echo "  make up        start the whole stack (the first run builds every image: 30+ minutes)"
+	@echo "  make up-hub    start the whole stack from the published images on Docker Hub ($(HUB_VERSION)): nothing"
+	@echo "                 of the products is built; HUB_VERSION=<version>: another release's"
+	@echo "  make up-build  build every image from the eight checkouts (the first time 30+ minutes), then start"
+	@echo "  make up        start with the images of the last of these two; a new stack builds what is missing"
 	@echo "  make verify    check the running stack end to end"
 	@echo "  make reset     undo every change: back to the baseline (also every night at STACK_RESET_TIME)"
 	@echo "  make down      stop it; data is kept"
@@ -106,7 +116,7 @@ help:
 	@echo "  make urls      the addresses and the admin's sign-in"
 	@echo "  make status    the containers and their health"
 	@echo "  make logs S=<service>   follow one service's log (all without S)"
-	@echo "  make build     rebuild the images from the eight checkouts, one at a time"
+	@echo "  make build     rebuild the images from the eight checkouts, one at a time, and start nothing"
 	@echo "  make bootstrap redo the cross-product credentials (after adding a provider key)"
 	@echo "  make baseline  keep the data as it is now as the state every reset returns to"
 	@echo "  make backup BACKUP_DIR=<dir> [KEEP=<n>]   copy the data while the stack runs (README: Backups)"
@@ -131,8 +141,26 @@ help:
 
 # ---- run ------------------------------------------------------------------------------------------
 
-up: preflight network tools init render prune
-	@echo "up: starting the stack (the first start builds the images and downloads models)"
+# Two sources of the products' images (scripts/images-from.sh, which remembers the last one chosen):
+# up-hub pulls the published ones, up-build builds every one from the checkouts. Each has its images
+# before anything is started or stopped; when it cannot get them, the stack keeps what it had. up
+# starts the stack with the source it has. All three need the eight checkouts: the compose files and
+# what the shared layer mounts come from there.
+up-hub: export STACK_IMAGES_NEXT := hub
+up-hub: preflight network tools init
+	@sh scripts/images-from.sh hub "$(HUB_VERSION)"
+	@$(MAKE) --no-print-directory bring-up
+
+up-build: export STACK_IMAGES_NEXT := build
+up-build: preflight network tools init
+	@sh scripts/images-from.sh build
+	@$(MAKE) --no-print-directory bring-up
+
+up: preflight network tools init
+	@$(MAKE) --no-print-directory bring-up
+
+bring-up: render prune
+	@echo "up: starting the stack (the first start gets the images and downloads models)"
 	@sh scripts/build.sh --missing
 	@$(ID_CHECK)
 	$(COMPOSE) up -d --remove-orphans --no-build $(WAIT)
@@ -142,16 +170,19 @@ up: preflight network tools init render prune
 	@$(MAKE) --no-print-directory google
 	@$(MAKE) --no-print-directory scheduler
 	@$(MAKE) --no-print-directory urls
-	@# Last, to be read: the images found older than their code (a pull since; scripts/stale-images.sh).
+	@# Last, to be read: the images found older than their code (a pull since; scripts/stale-images.sh),
+	@# and with published images the checkouts that are newer (scripts/images-from.sh).
 	@sh scripts/stale-images.sh check up
+	@sh scripts/images-from.sh note up "$(HUB_VERSION)"
 
 run: up
 
 # ---- re-deploy ------------------------------------------------------------------------------------
 # Faster than `make up` on a stack that has run before. start: every service from the images there
 # are (nothing built, no bootstrap, seed or baseline). redeploy S="<services>": rebuild those images
-# and recreate only those containers (--no-deps: compose would otherwise rebuild and recreate what
-# they depend on as well, pacod-embeddings among them, which then loads its models again).
+# (published ones are pulled, if they are not here) and recreate only those containers (--no-deps:
+# compose would otherwise rebuild and recreate what they depend on as well, pacod-embeddings among
+# them, which then loads its models again).
 # restart S="<services>": restart them as they are.
 start: network render prune
 	@test -f .state/secrets.env || { echo "start: no stack yet; run make up" >&2; exit 1; }
@@ -159,6 +190,7 @@ start: network render prune
 	$(COMPOSE) up -d --remove-orphans --no-build $(WAIT)
 	@$(MAKE) --no-print-directory urls
 	@sh scripts/stale-images.sh check start
+	@sh scripts/images-from.sh note start "$(HUB_VERSION)"
 
 redeploy: network tools render
 	@test -n "$(S)" || { echo 'usage: make redeploy S="<service> [<service>...]"' >&2; exit 1; }
@@ -538,6 +570,9 @@ clean:
 	@vols=$$(docker volume ls -q --filter label=com.docker.compose.project=pacod-stack); \
 		if [ -n "$$vols" ]; then docker volume rm $$vols >/dev/null; fi
 	@if [ "$(IMAGES)" = 1 ]; then docker image rm $(TOOLS) $(SHOTS) $(RESET) >/dev/null 2>&1 || true; fi
+	@# The choice of images goes with the rest, and make up on a new stack builds.
+	@case "$$(cat .state/images-from 2>/dev/null)" in "hub "*) \
+		echo "clean: this stack ran the published images: start a new one with make up-hub (make up would build every image)";; esac
 	@rm -rf .state
 	@for net in pacod-admin-net pacod-net; do \
 		if [ -z "$$(docker ps -aq --filter network=$$net)" ]; then \
@@ -556,6 +591,9 @@ remove: clean
 # ---- look -----------------------------------------------------------------------------------------
 
 build: network tools init render
+	@case $$(cat .state/images-from 2>/dev/null) in "hub "*) \
+		echo "build: this stack runs the published images (make up-hub), so there is nothing to build;" \
+			"make up-build builds the checkouts' and starts the stack with them" >&2; exit 1;; esac
 	@sh scripts/build.sh
 
 # docker compose on the stack's project, for what the targets here do not do (a deployment's

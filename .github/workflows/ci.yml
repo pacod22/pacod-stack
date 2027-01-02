@@ -66,3 +66,13 @@ jobs:
           printf '%s\n' STACK_DOMAIN=localhost STACK_TLS_CERT= STACK_TLS_KEY= STACK_HTTP_PORT=8800 STACK_BIND=127.0.0.1 >> stack.env
           make init
           make config
+      # What make up-hub runs: no product is left to build, the ingestion add-on included.
+      - name: The same with the published images
+        run: |
+          echo "hub $(sed -n 's/^HUB_VERSION ?= //p' Makefile)" > .state/images-from
+          make config
+          COMPOSE_PROFILES="$(cat .state/build-profiles),cpu" docker compose --project-directory . -f .state/compose.yml \
+            config --format json > "$RUNNER_TEMP/hub.json"
+          built=$(jq -r '.services | to_entries[] | select(.value.build) | .key' "$RUNNER_TEMP/hub.json")
+          [ -z "$built" ] || { echo "not published, so make up-hub would build: $built"; exit 1; }
+          jq -r '.services[].image | select(startswith("pacod22/"))' "$RUNNER_TEMP/hub.json" | sort -u

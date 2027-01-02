@@ -10,7 +10,8 @@
 # The stack runs from a copy of this file, .state/compose.yml, which scripts/render-env.sh makes
 # without the blocks of the products stack.env's STACK_PRODUCTS leaves out: keep one include per
 # block, blocks apart by a blank line, and overlays/<product>.yml an item of a product's path list,
-# on a line of its own. Blocks without one (the shared layer), id's and exporters' are always kept.
+# on a line of its own; with the published images (make up-hub) it adds overlays/hub/<product>.yml there.
+# Blocks without one (the shared layer), id's and exporters' are always kept.
 name: pacod-stack
 
 include:

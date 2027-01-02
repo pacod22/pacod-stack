@@ -1,0 +1,12 @@
+# pacod-kb's published images instead of builds (make up-hub): scripts/render-env.sh adds this file after
+# overlays/kb.yml while .state/images-from says hub. The names are publish/images.json's (make test).
+services:
+  kb-pipeline:
+    image: pacod22/pacod-kb-pipeline:${STACK_HUB_VERSION}
+    build: !reset null
+  kb-api:
+    image: pacod22/pacod-kb-api:${STACK_HUB_VERSION}
+    build: !reset null
+  kb-ui:
+    image: pacod22/pacod-kb-ui:${STACK_HUB_VERSION}
+    build: !reset null

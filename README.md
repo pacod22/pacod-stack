@@ -7,12 +7,15 @@ own pages (pacod-aggregator), working together as one
 platform. One configuration file, one `make`.
 
 ```sh
-make up        # build, start, bootstrap; prints the addresses and the admin's password
+make up-hub    # start from the published images on Docker Hub, bootstrap; prints the addresses
+               # and the admin's password
+make up-build  # the same with images built here from the eight checkouts (the first time 30 to 60 minutes)
+make up        # start again with the images of the last of these two
 make verify    # check that everything works together
 make reset     # undo every change: back to the baseline (also every night, 05:00 UTC by default)
 make down      # stop (data is kept)
-make start     # start it again quickly: no build, bootstrap or seed
-make redeploy S=ap-api   # rebuild and recreate only the named services (restart S=… restarts them)
+make start     # start it again quickly: no new images, bootstrap or seed
+make redeploy S=ap-api   # rebuild (or pull) and recreate only the named services (restart S=… restarts them)
 make clean     # remove everything the stack made (IMAGES=1: its images too; MODELS=1: the models too)
 make shots     # retake the home page's screenshots from the running stack
 ```
@@ -45,11 +48,41 @@ administration and its websites.
 - Memory: 8 GB for Docker (Docker Desktop's default setting); the whole stack with the real
   embedding model uses about 5 GiB (measured before pacod-benchmark joined: it and the gateway's
   load agent and load mock add under 100 MiB at rest). Below that, the default `EMBEDDINGS_BACKEND=auto`
-  picks a light stand-in (about 4 GiB). Disk: about 30 GiB for the
-  images. The first `make up` builds every image from source, one service at a time (three Rust
-  workspaces, a Maven build, several Python images, three SvelteKit apps): 30 to 60 minutes. Later
-  starts take about two minutes. A production stack of some products without the add-ons takes
-  much less ([Production](#production), "The smallest footprint").
+  picks a light stand-in (about 4 GiB).
+- Disk: about 25 GiB, of which 19 GB are images (4 GB to download when you take the published ones) and
+  5 GB models. Building the images yourself takes about 18 GB more, for the build cache. A production
+  stack of some products without the add-ons takes much less ([Production](#production), "The smallest
+  footprint").
+
+### Published images, or your own
+
+The products' images come from one of two places, and you choose with the command that starts the stack
+(both commands are newer than release 0.6.0: until the next release they are on `development` only):
+
+| | Images | Use it |
+|---|---|---|
+| `make up-hub` | the published ones, `pacod22/<image>:0.6.0` on Docker Hub; no product is built | to run a release |
+| `make up-build` | built here from the eight checkouts as they are, one service at a time (three Rust workspaces, a Maven build, several Python images, three SvelteKit apps): 30 to 60 minutes the first time, later only what changed | to run your own changes, or `development` |
+
+- **The stack remembers the choice** (`.state/images-from`): `make up`, `make start`, `make bootstrap`,
+  `make redeploy` and the nightly reset go on with it. `make up` on a new stack builds what is missing, and
+  after `make clean` a stack is new: start it with `make up-hub` again if it ran the published images.
+- **Both need the eight checkouts**, because the compose files and much of the configuration come from
+  there. `make up-hub` runs the release that `HUB_VERSION` in the [Makefile](Makefile) names, so keep the
+  checkouts at that release, or close to it on `development`. Where a checkout has newer commits,
+  `make up-hub` names it at the end: that code does not run. Another release:
+  `make up-hub HUB_VERSION=<version>`.
+- **The images are there before anything is stopped.** When a pull or a build fails, the stack keeps running
+  as it was. If it ran its own builds, those finished before a failed `make up-build` are already the new
+  ones, though, and the next start takes them: repair the build and run it again first.
+- **You can switch at any time**, and the data stays. Going from newer code to an older release is a downgrade,
+  though: a product whose database newer code has already migrated may refuse to start. Make a backup first
+  ([Backups](#backups)).
+- Without sign-in, Docker Hub allows 100 pulls an hour from one address. The whole stack takes about 50, and
+  `docker login` raises the limit.
+- Two small images of the stack's own (its tools and the nightly reset's) are built here either way.
+- The images of the other choice stay on the disk. `docker image prune -a` removes them, and with them every
+  other image on the machine that no container uses, so run it while the stack is up.
 
 ## The addresses
 
@@ -88,14 +121,14 @@ image-led magazine with a full-width cover story, 24 long-form articles illustra
 photographs, its own pages, menus and journal issues, and five invented advertisers with animated
 HTML5 creatives. A website whose demo content failed then stays empty, and is never filled again by
 itself. `make up` starts the images it finds and never rebuilds them, so after pulling the
-repositories run `make build` first: the studio's image carries the demo content, the template
+repositories run `make up-build` instead: the studio's image carries the demo content, the template
 sets and the seeds. (When only one product changed, `make redeploy S="<service>..."` rebuilds and
 recreates just those services; see [Re-deploying](#re-deploying).)
 
 - **From scratch**, every website with its content (this also deletes the accounts, keys and
   data of every product; stack.env and stack.local.env stay): pull the eight repositories, then
-  `make build`, `make clean`, `make up`.
-- **Keeping the data**: pull, `make build`, `make up`, then fill each empty website:
+  `make clean` and `make up-build`.
+- **Keeping the data**: pull, `make up-build`, then fill each empty website:
   `make cms-seed SITE=demo`, `make cms-seed SITE=minimal` and `make cms-seed SITE=space DEMO=space`.
   It refuses a website that has articles and writes nothing then. It keeps the website's template
   set, so Starward gets its design only in a `space` website that is already on magazine; any
@@ -103,7 +136,7 @@ recreates just those services; see [Re-deploying](#re-deploying).)
 - **Starward on a stack started before it, or with its earlier version** (on the editorial set,
   without the photographs; `make verify` says "Starward renders on the magazine set: FAIL"): demo
   content goes only into a website without articles, so the old one goes first.
-  1. Pull pacod-cms, then `make build` and `make up`.
+  1. Pull pacod-cms, then `make up-build`.
   2. In the studio, open Starward, *Settings → Delete this website*, and type its id, `space`.
   3. Wait three minutes, until the id is free again, then `make cms-space`. It creates Starward on
      the magazine set in the demo websites' organisation (`ORG=org_...` another).
@@ -319,7 +352,7 @@ while the server's `stack.env` runs every product. An empty `STACK_PRODUCTS=` th
 means every product; to keep `stack.env`'s choice, leave the line out of `stack.local.env` or comment
 it out.
 
-`make up` builds, starts, bootstraps and seeds only those products. It removes the other products'
+`make up` gets the images of only those products, and starts, bootstraps and seeds them alone. It removes the other products'
 containers, but their data stays in their volumes until they come back. `make verify`, `make urls`,
 `make shots` and the home page cover only what runs. Without the CMS, neither `make up` nor
 `make preflight` checks its websites' domain (`STACK_SITE_DOMAIN`), and the certificate only needs
@@ -330,7 +363,7 @@ to cover `*.STACK_DOMAIN`. These stay as they are:
 - All eight checkouts are still needed, because the shared layer mounts files from each.
 
 After changing `STACK_PRODUCTS`, run `make up`, not `make start`: a product that comes back may need
-its images built and its credentials from the bootstrap. A baseline holds the data of the products
+its images and its credentials from the bootstrap. A baseline holds the data of the products
 that ran when it was taken. After adding one, run `make baseline`, or the nightly reset leaves that
 product's data as it is.
 
@@ -526,7 +559,8 @@ settles at about 200 MiB in a stack that has run for days), the aggregator's bro
 75 MiB. Their memory limits add up to about 7.75 GiB (pacod-id has none here), so plan 8 GB of
 memory, as pacod-gw's runbook does for the gateway alone, and 4 CPUs. The images take about 4.2 GB
 and the data starts below 100 MB. Building them takes far more memory and disk than running them
-(the build cache of the full stack is about 18 GB): on a small server, build elsewhere. Without
+(the build cache of the full stack is about 18 GB): on a small server, run the published images
+(`make up-hub`). Without
 monitoring nothing alerts: leave it out only where other monitoring watches the stack.
 
 ### Backups
@@ -660,15 +694,17 @@ pacod-gate, which the stack does not run, has versions of its own.
 
 **Making one.** Raise the version on `development` in every repository, in the order in which they vendor each
 other: pacod-id, then pacod-broker and pacod-aggregator, then pacod-gw and pacod-kb, then pacod-ap and
-pacod-benchmark; pacod-cms and this one at any time. Each vendors the commits before it (`scripts/vendor-*.sh`),
-and the vendored files' names, which hold the version, change in `ui/package.json`, `pyproject.toml` and the
+pacod-benchmark; pacod-cms and this one at any time (here `HUB_VERSION` in the [Makefile](Makefile), with the
+release's notes in `docs/releases/`; until its images are published, `make up-hub` needs the last release's
+number: `HUB_VERSION=0.6.0`). Each vendors the commits before it (`scripts/vendor-*.sh`), and the vendored
+files' names, which hold the version, change in `ui/package.json`, `pyproject.toml` and the
 lockfiles with them. Build all images without publishing them (`-f ref=development -f push=false`), run this
 stack from `development` with `make verify`, merge `development` into `main`, and wait for `main`'s checks. Only
 then tag all nine on `main` and publish from the tag (`-f ref=v0.6.0`).
 
 **CI** ([ci.yml](.github/workflows/ci.yml)) runs on every push to `main`, `development` or `ci/<anything>` and on
 every pull request: `make test`, `make lint`, and, with the eight products beside it (on `main` for `main`, else
-on `development`), `make pins` and a new installation's `make config`. It does not start the stack, so
+on `development`), `make pins` and a new installation's `make config`, with built and with published images. It does not start the stack, so
 `make verify` stays a step on a machine of yours.
 
 ## Updating
@@ -676,17 +712,19 @@ on `development`), `make pins` and a new installation's `make config`. It does n
 After moving all nine repositories to the new release (above), or pulling them all on `development`:
 
 ```sh
-make build      # make up builds only missing images: without this the old ones keep running
-                # (make up and make start name those built before their code's last commit)
-make up         # also makes any secret a new release needs (pacod-gw's PGW_VALKEY_PASSWORD)
+make up-hub     # the new release's published images, or: make up-build, to build the checkouts'
+                # (make up alone keeps the images there are, and names those that are older than their code)
 make reset      # the original data, migrated by the new releases...
 make baseline   # ...kept as the state every nightly reset returns to
 ```
 
+Both also make any secret a new release needs (pacod-gw's `PGW_VALKEY_PASSWORD`).
+
 Without the last two steps every reset puts back the older releases' data, which the products then
 migrate again at each start.
 
-`make build` rebuilds every product's image, not only the gateway's. That matters when the gateway
+`make up-build` rebuilds every product's image, not only the gateway's (`make build` does that alone and
+starts nothing). That matters when the gateway
 and pacod-ap change together, as with registered agents. A stack whose pacod-ap image is older than
 the bootstrap would bind pacod-ap's keys to agents its calls do not name, and the gateway would
 refuse them. The images are built from the checkouts as they are, `../pacod-gw` among them, so move
@@ -723,12 +761,13 @@ empty volumes beside the old data.
 
 ## Re-deploying
 
-`make up` and `make build` touch the whole stack. For a stack that has run before:
+`make up`, `make up-hub`, `make up-build` and `make build` touch the whole stack. For a stack that has run before:
 
 ```sh
 make start                              # start every service from the images there are: no build,
                                         # bootstrap, seed or baseline (after make down, or a reboot)
-make redeploy S="ap-api ap-admin-api"   # rebuild those images, recreate only those containers
+make redeploy S="ap-api ap-admin-api"   # rebuild those images, recreate only those containers (with
+                                        # published images: pull what is missing, recreate them)
 make restart S=kb-pipeline              # restart them as they are
 ```
 
@@ -800,8 +839,10 @@ CPU build: a host with an AMD GPU builds its own. `pacod-ap-ingestion` (pacod-ap
 left out too: it holds marker-pdf's model weights, whose licence (a modified Open RAIL-M) limits
 their commercial use, so whoever needs it builds it from pacod-ap.
 
-This stack goes on building its images from the checkouts. A product on its own runs the published
-ones through its compose file's registry setting, for example `PGW_REGISTRY=pacod22/` and
+This stack runs the published images after `make up-hub` ([Published images, or your
+own](#published-images-or-your-own)): [overlays/hub/](overlays/hub/) names them, so a new image goes there
+too (`make test` compares the two). A product on its own runs them
+through its compose file's registry setting, for example `PGW_REGISTRY=pacod22/` and
 `PGW_VERSION=0.6.0` for pacod-gw. Its standalone stack takes `pacod-id` from the same registry at
 the same version, so pacod-id must be published under it too. Such a version can be a digest as well,
 `PGW_VERSION=0.6.0@sha256:...`, where one image has one.
@@ -876,7 +917,9 @@ they are vendored again.
   small overlay per repository ([overlays/](overlays/)) only removes published ports, points
   settings at the stack's files and sets the public addresses. The stack runs from
   `.state/compose.yml`, a copy that [scripts/render-env.sh](scripts/render-env.sh) makes without
-  the products `STACK_PRODUCTS` leaves out. The add-ons (`STACK_ADDONS`) and Qdrant are compose
+  the products `STACK_PRODUCTS` leaves out. After `make up-hub` that copy has
+  [overlays/hub/](overlays/hub/) as well, which puts each product's published images in the place of its
+  builds and changes nothing else. The add-ons (`STACK_ADDONS`) and Qdrant are compose
   profiles instead, which render-env.sh turns on in `.state/profiles`: the gateway's mocks come
   with the same files as its image builds. So is `gw-broker`, which the bootstrap turns on;
   `.state/build-profiles` has it from the start, so its image is built before the stack runs.
@@ -934,7 +977,7 @@ they are vendored again.
     - `pacod-ap`, to which pacod-ap's four keys are bound. This happens only while the running
       pacod-ap images name each call's agent ([scripts/ap-names-agents.sh](scripts/ap-names-agents.sh)).
       An older image sends it in a way a bound key refuses, so with one its keys stay unbound
-      until `make build` and `make bootstrap`;
+      until `make up-build`, which bootstraps too;
     - one agent per product, `pacod-cms`, `pacod-kb` and `pacod-aggregator`, each product's key
       bound to its own. [scripts/render-env.sh](scripts/render-env.sh) names the same agent to the
       product (`PACOD_GW_AGENT_ID`, `AGG_GW_AGENT`).
@@ -983,14 +1026,16 @@ they are vendored again.
 | `up` stops with a container unhealthy | `make status`, then `make logs S=<service>`. A first start downloads models; `make up` again continues. |
 | A model download reports "Not enough free disk space", or PostgreSQL fails to write | Docker's own disk is full (Docker Desktop: Settings, Resources, disk usage limit). `docker system df` shows what uses it; `docker builder prune` frees the build cache without touching images or data. |
 | `up: these images were built before the last commit to their code` (or `start:`) | The checkouts were pulled since those images were built, and `make up` builds only missing images, so their containers run the older code. Run the `make redeploy S="..."` it prints, or `make build` and `make up`. Where the commit did not touch what an image holds (a context is often a whole repository), the rebuild comes from the build cache, and the warning stops (`.state/images` records the commit each image was built at). |
-| `make build` stops with `Error 255` | The kernel killed compose: the machine ran out of memory (`journalctl -k \| grep -i 'out of memory'`). Builds run one service at a time, but a Rust build beside a running stack can still be too much: add swap, or `make down` first. |
+| `up: the stack runs the published images of 0.6.0. These checkouts have newer commits, which do not run` | `make up-hub` runs the release's images, whatever the checkouts hold. To run their code: `make up-build`. To have both the same: move the checkouts to the release ([Releases](#releases)). |
+| `make up-hub` stops with `not found` or `toomanyrequests` | The version is not on Docker Hub (`HUB_VERSION`), or this address has pulled too much within the hour: `docker login`, or run it again later. What was downloaded stays, and the stack goes on with the images it had. |
+| `make up-build` or `make build` stops with `Error 255` | The kernel killed compose: the machine ran out of memory (`journalctl -k \| grep -i 'out of memory'`). Builds run one service at a time, but a Rust build beside a running stack can still be too much: add swap, or `make down` first. |
 | Containers exit with code 137 | Docker ran out of memory: give it more (Docker Desktop: Settings, Resources) or set `EMBEDDINGS_BACKEND=hash`. |
 | `init: .state/secrets.env is missing but the stack's volumes exist` | The data needs the secrets that were deleted: `make clean`, then `make up`. |
 | A port (80, 443, 8800) is in use | Change `STACK_HTTP_PORT` or `STACK_HTTPS_PORT` in stack.env; then `make clean` and `make up` (the address is part of the sign-in configuration). |
 | `preflight: certs/... is the self-signed placeholder`, sign-in fails, browsers warn | Put the real certificate and key in certs/, or in the directory `STACK_CERTS_DIR` names ([certs/README.md](certs/README.md)), then `docker restart pacod-caddy`. |
 | `preflight: ... is a link to ..., outside ...`, or pacod-caddy stops at start without a certificate | A file in the certificates' directory is a link out of it, which leads nowhere inside the edge: copy the file in (`cp -L`), or name a directory that holds the links' targets too ([certs/README.md](certs/README.md#another-directory)). |
 | Caddy cannot read the key (Linux), or `preflight: ...: the edge cannot read it` | The edge runs as root without the capability to bypass file permissions: `sudo chown root:root certs/<key>`, or `chmod 644` it. |
-| The CMS's websites have no articles | Their demo content failed on the first start, and the studio does not try again. `make logs S=cms-studio` says why ("Could not store the demo picture ..." was the CMS writing its files as another user than the one owning `.state/`, fixed). Then `make build`, `make up` and `make cms-seed` per website ([The CMS's demo websites](#the-cmss-demo-websites)). |
+| The CMS's websites have no articles | Their demo content failed on the first start, and the studio does not try again. `make logs S=cms-studio` says why ("Could not store the demo picture ..." was the CMS writing its files as another user than the one owning `.state/`, fixed). Then `make up-build` and `make cms-seed` per website ([The CMS's demo websites](#the-cmss-demo-websites)). |
 | `baseline: another save or restore is running` | A reset is running (`docker logs pacod-stack-reset`); if none is, one was interrupted: remove `.state/baseline.lock`. |
 | The home page announces no nightly reset | There is no baseline yet (`make urls` says so): `make baseline`. |
 | The admin is refused in the benchmark (or another product added later) | Its account is older than the product's role in `PID_BOOTSTRAP_ADMIN_ROLES`: `make bootstrap` gives it, then `make baseline` keeps it through the nightly reset. |

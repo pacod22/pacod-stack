@@ -40,16 +40,22 @@ case ",${STACK_PROFILES:-}," in *,ingestion,*)
 	[ "$gib" -ge 16 ] || warn "STACK_PROFILES has ingestion, whose service alone may use 7 GiB: with ${gib} GiB for Docker, expect containers to be killed (exit 137)" ;;
 esac
 
+# The published images need less than a build of them (STACK_IMAGES_NEXT: what make up-hub and make
+# up-build are about to choose; else the stack's own choice, scripts/images-from.sh).
+case ${STACK_IMAGES_NEXT:-$(cat .state/images-from 2>/dev/null || true)} in
+	hub*) need_gib=25 what="the published images and the models need" ;;
+	*) need_gib=45 what="the first build needs" ;;
+esac
 free_gib=$(df -k . | awk 'NR==2 {print int($4 / 1048576)}')
-if [ "$free_gib" -lt 30 ]; then
-	warn "${free_gib} GiB of free disk; the first build needs about 30 GiB"
+if [ "$free_gib" -lt "$need_gib" ]; then
+	warn "${free_gib} GiB of free disk; $what about $need_gib GiB"
 else
 	ok "free disk ${free_gib} GiB"
 fi
 
 for r in pacod-id pacod-gw pacod-ap pacod-cms pacod-kb pacod-benchmark pacod-broker pacod-aggregator; do
 	if [ ! -d "../$r" ]; then
-		bad "../$r is missing: the stack builds from the eight sibling checkouts"
+		bad "../$r is missing: the stack runs on the eight sibling checkouts' files, with published images too"
 		continue
 	fi
 	if [ ! -d "../$r/platform" ]; then

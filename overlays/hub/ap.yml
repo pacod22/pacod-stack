@@ -1,0 +1,34 @@
+# pacod-ap's published images instead of builds (make up-hub): scripts/render-env.sh adds this file after
+# overlays/ap.yml while .state/images-from says hub. The names are publish/images.json's (make test).
+# ap-ingestion (pacod-ap's gpu profile, which the stack never turns on) is not published, so it is not here.
+services:
+  ap-frontend:
+    image: pacod22/pacod-ap-frontend:${STACK_HUB_VERSION}
+    build: !reset null
+  ap-api:
+    image: pacod22/pacod-ap-api:${STACK_HUB_VERSION}
+    build: !reset null
+  ap-admin-api:
+    image: pacod22/pacod-ap-admin-api:${STACK_HUB_VERSION}
+    build: !reset null
+  ap-mcp:
+    image: pacod22/pacod-ap-mcp:${STACK_HUB_VERSION}
+    build: !reset null
+  ap-improvement-loop:
+    image: pacod22/pacod-ap-improvement-loop:${STACK_HUB_VERSION}
+    build: !reset null
+  ap-improvement-loop-worker:
+    image: pacod22/pacod-ap-improvement-loop:${STACK_HUB_VERSION}
+    build: !reset null
+  ap-newsletter-worker:
+    image: pacod22/pacod-ap-newsletter-worker:${STACK_HUB_VERSION}
+    build: !reset null
+  ap-pgbouncer:
+    image: pacod22/pacod-ap-pgbouncer:${STACK_HUB_VERSION}
+    build: !reset null
+  ap-ingestion-cpu:
+    image: pacod22/pacod-ap-ingestion-cpu:${STACK_HUB_VERSION}
+    build: !reset null
+  pacod-embeddings:
+    image: pacod22/pacod-embeddings:${STACK_HUB_VERSION}
+    build: !reset null

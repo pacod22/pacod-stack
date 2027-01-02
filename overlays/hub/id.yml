@@ -1,0 +1,6 @@
+# pacod-id's published images instead of builds (make up-hub): scripts/render-env.sh adds this file after
+# overlays/id.yml while .state/images-from says hub. The names are publish/images.json's (make test).
+services:
+  pacod-id:
+    image: pacod22/pacod-id:${STACK_HUB_VERSION}
+    build: !reset null

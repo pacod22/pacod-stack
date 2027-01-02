@@ -1,0 +1,9 @@
+# pacod-cms's published images instead of builds (make up-hub): scripts/render-env.sh adds this file after
+# overlays/cms.yml while .state/images-from says hub. The names are publish/images.json's (make test).
+services:
+  cms-site:
+    image: pacod22/pacod-cms-site:${STACK_HUB_VERSION}
+    build: !reset null
+  cms-studio:
+    image: pacod22/pacod-cms-studio:${STACK_HUB_VERSION}
+    build: !reset null
